@@ -11,6 +11,8 @@ Upcoming Version (not yet released)
 - Added Dyna Robotics Taku mobile manipulator simulation model (``robots/dyna_taku``).
 - Replaced ``dm-tree`` with ``gdm_robotics.interfaces.types.tree_map`` (backed by ``optree``) to remove the
   transitive ``dm-tree`` dependency and added Python 3.15 support.
+- The SO-101 deploy script now also parks the arm and releases torque after an error once the arm is set up, such
+  as a checkpoint that fails to load or a logger that fails to close.
 
 Version 1.1.0 (November 23, 2026)
 ---------------------------------
