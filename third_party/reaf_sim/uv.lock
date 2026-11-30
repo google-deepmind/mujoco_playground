@@ -379,37 +379,37 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cublas-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cuda-runtime-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cufft = [
-    { name = "nvidia-cufft-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cufft-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cufile = [
-    { name = "nvidia-cufile-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cufile-cu12", marker = "(sys_platform == 'linux' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cuda-cupti-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 curand = [
-    { name = "nvidia-curand-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-curand-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cusolver = [
-    { name = "nvidia-cusolver-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cusolver-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cusparse-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cuda-nvrtc-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (sys_platform == 'win32' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-nvtx-cu12", marker = "(sys_platform == 'linux' or sys_platform == 'win32' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
 ]
 
 [[package]]
@@ -427,40 +427,40 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 
 [[package]]
@@ -1055,7 +1055,7 @@ wheels = [
 
 [[package]]
 name = "mujoco"
-version = "4.0.2.dev1027550301"
+version = "4.0.2.dev1032121181"
 source = { registry = "https://py.mujoco.org/" }
 dependencies = [
     { name = "glfw" },
@@ -1065,7 +1065,7 @@ dependencies = [
     { name = "pyopengl" },
 ]
 wheels = [
-    { url = "https://py.mujoco.org/mujoco/mujoco-4.0.2.dev1027550301-py3-none-any.whl", hash = "sha256:3c05d00ff188b0d87514d4ddc9f13213f3771ddba556ef3105b897542737eaf2" },
+    { url = "https://py.mujoco.org/mujoco/mujoco-4.0.2.dev1032121181-py3-none-any.whl", hash = "sha256:8d3dfe416fc763cbfb465105962a4d9067c27dc7575fb88feb388ebc954c4cd9" },
 ]
 
 [package.optional-dependencies]
@@ -1084,39 +1084,33 @@ sysid = [
 
 [[package]]
 name = "mujoco-core"
-version = "4.0.2.dev1027550301"
+version = "4.0.2.dev1032121181"
 source = { registry = "https://py.mujoco.org/" }
 dependencies = [
     { name = "numpy" },
 ]
 wheels = [
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp312-cp312-macosx_11_0_universal2.whl", hash = "sha256:7b86427a6e3882f9e72fad6d0001b3f1a287e995e742c57e6bd6b7a0a8bb98df" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:8a467d88094609de4e6b74f35c720848d02cf90c5f157b1d20cb95ca35554083" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:1ef7c8c3e264b67d3bc49d493e4b9de47c9df8978456c1761ba12c178b5c696d" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp312-cp312-win_amd64.whl", hash = "sha256:b2cb9832fbcf716d849ed059dd31dce34dd2184ea45ec0b8850075983cecd890" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp313-cp313-macosx_11_0_universal2.whl", hash = "sha256:e0d50b75de95278095fb1a051d2d254abd2353cc86b49123f151017127c97252" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:f972e432b4bbb4ff09e9af5bec69eb99c599acad91a2a99c75a7a452326ecf02" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:25780ee099ccdbed023fe384e38e43bfaa890ca2aa2afa39cce215fb4063beb6" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp313-cp313-win_amd64.whl", hash = "sha256:180943618a8bc70f408954085a86a97a55e1b88436c0bd8e87aae7163b9fad43" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp314-cp314-macosx_11_0_universal2.whl", hash = "sha256:8ae1f4b66044abd37ac5c6dadb61eb5ddc2521d2149dcb531b25af58fc1aab36" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:503d05b80f1b922342a2f4d07b221110be9f99dab900ba1d00ee3c3952b3b921" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:2552572e397504fd962693a05c1c2d0e794045de8e1402d8ddfdee346dce7bb9" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp314-cp314-win_amd64.whl", hash = "sha256:a35b3fc53476278705485922d1aad6913830913c2d2538225035a71f54cc488b" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp314-cp314t-macosx_11_0_universal2.whl", hash = "sha256:d75de49ad480a15bd9e8053665afba4b014b64e1885c632be40371938399e8e4" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1ed58ac26472184caa6f00ac71d12c034ecd7be740ba3d4e23d4d015dc53b8a4" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:4f9aa7e34841ec2005a9850b24ad46df70b84a20455e9b8cb2ecd709d2d53d1a" },
-    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1027550301-cp314-cp314t-win_amd64.whl", hash = "sha256:4410f3581f683f7644d6bf51085dd4226364d950ba0c7b99a87ff45f6344ab6a" },
-]
-
-[package.optional-dependencies]
-rendering = [
-    { name = "glfw" },
-    { name = "pyopengl" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp312-cp312-macosx_11_0_universal2.whl", hash = "sha256:f0b7c94c8a916a0e05d5653c76e594d694ec71080c8be5e05cfe9399b7c6ae85" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:dbc35d426d814370167c6dd0b0383fb04a1b272ac3f5def9e3b8d3a527aab6ee" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:840148b36bb9b9272a2f752b9d5f6bb6c3ad74a5f07682ab172b4508a8ef4590" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp312-cp312-win_amd64.whl", hash = "sha256:5f217e52af39fc815faef55a61d0c8596af0b1e838475bc234f5cf33c82c0c0c" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp313-cp313-macosx_11_0_universal2.whl", hash = "sha256:f2bec23438208c72720d64c2d8c9bb0de27188abcd47e6cb947fc8303681ced0" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:a8bb63fe9461642d350a2ae7aa8106711bbbb7ccf2d6bd0f0c9f54b867481143" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:c7935ad08b807a420bcc57867b3479123e9fea894b2561117b9dc470b74cd12d" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp313-cp313-win_amd64.whl", hash = "sha256:0da526748bc65a4e809f01c6ec1ae3132fda40fcbeb33a0c9fba5e82d60c40a9" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp314-cp314-macosx_11_0_universal2.whl", hash = "sha256:7fad96075f93b52e680854135e24054df17a0e628f26353c00b9180c47c9e8a1" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:79c61061fd1543c353ec68c8c7431fc49aa7da2f5d492e468a9cb542b58567cb" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f45ca0679de48aeb0450be56bf81e687c99e5f9c95896cb673b121367a06ac1e" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp314-cp314-win_amd64.whl", hash = "sha256:365d23c4463e8a1c276cb73b6454538ead8a87ec85b94b8476e0d94e8a289265" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp314-cp314t-macosx_11_0_universal2.whl", hash = "sha256:bcba53a8c34f40026414cbbc2b50993ca7dc9e3c408aedd9ca78294710a1d0c1" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:293857c84aa580c613dce1109140718ba2b39947356441698d941b2c9ff3484d" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:662f5758c66b5d4fda98797e7825a419a4ee5c812df585972ad11e7daad37f31" },
+    { url = "https://py.mujoco.org/mujoco-core/mujoco_core-4.0.2.dev1032121181-cp314-cp314t-win_amd64.whl", hash = "sha256:162df82d5c3f93d2038326de373694909057cac6b49c58e90668987c05c6c57d" },
 ]
 
 [[package]]
 name = "mujoco-studio"
-version = "4.0.2.dev1027550301"
+version = "4.0.2.dev1032121181"
 source = { registry = "https://py.mujoco.org/" }
 dependencies = [
     { name = "mujoco-core" },
@@ -1125,40 +1119,40 @@ dependencies = [
     { name = "websockets" },
 ]
 wheels = [
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp312-cp312-macosx_11_0_universal2.whl", hash = "sha256:ae21d47f957ab4f838b08c15d03d66ffb5d633626ada571ca2c3c3a9b284deab" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c5aa15f114551a0867e377cf3a846b42f5b8f422da1fbb60547317cd4645b96c" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:77a423b0c63eff4e87a9fcd9f308ec63bdd428dc3fff74c5763146fbdebfe4ed" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp312-cp312-win_amd64.whl", hash = "sha256:bb3bc0e2131221dccf1dfcae3b404e05398a71bb7898f3fa27b437de6f21d358" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp313-cp313-macosx_11_0_universal2.whl", hash = "sha256:5e4a92f35fb3eff5f767930853169c5ff134fb413f03250a918c6ab7afcdfc32" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1509aa7ffb3628407c992dc9e63cb31b08c65698d8393f5ba75cee0b9fbb8f39" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:bfc1ceaf25271420b34ee164a7232f336b91d325a17a0ee3c28bd7e015d06b90" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp313-cp313-win_amd64.whl", hash = "sha256:9cdc71b3560f46fa13a8a162350faa147aefd5cbe7baf380205629382306b3b2" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp314-cp314-macosx_11_0_universal2.whl", hash = "sha256:df738656b4da8d9bbf2377b18a51b81bff933a31638f339153be70f141d03e46" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:098113ae7f4822e9106287e22c66f9c47eedcae1d163a2e086bdd9d3ed275ce4" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:e4899a3396aa9b9433782b4d601bc8b4050edc76b6f6fdf994f7c6817f2a3e5a" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp314-cp314-win_amd64.whl", hash = "sha256:f70b25ce38b0ea3f392b8ff2c138461c55b604c388d4c1cba1843f041c5df6d7" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp314-cp314t-macosx_11_0_universal2.whl", hash = "sha256:412c53071188fcf7f97e7defc53462661e77c0428905785af83198e6e3f6b851" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:bc75f026eec990305798075cc4b4cd5ad3737d6e29013fd2014fec7c61d5f0d0" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:983694d8de0d91e315ed1053dfc68b8de09ffd98b4c823d9f9272aacc902ef5c" },
-    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1027550301-cp314-cp314t-win_amd64.whl", hash = "sha256:c8b96f79543571c5b44b0480083b77ebb72385780747fc6441f8732fb941c5c9" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp312-cp312-macosx_11_0_universal2.whl", hash = "sha256:af1284b668e06b721a05b5dc1c20f15649e5bdf997a0437a14bbc889779fa543" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:a0e1778788281319b6deb52cd1cfdc1c99ff5969009a791009d1097936fc77f4" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:86b20db81133ee1b86b391610268599ab0b662c41fb99c54cae2e7855cab11f0" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp312-cp312-win_amd64.whl", hash = "sha256:4b83427efb8fc405665dd0f69055bebbbc720255316d4c9f34fb78d04cf7c338" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp313-cp313-macosx_11_0_universal2.whl", hash = "sha256:1554b9474bdff95e44b62ad2da4246fe51a7766a176ea8930f973dbc15f9f67c" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:b94b12e61e85306e3734b25987c32943ea3d0276326776eaa0d532c5d9f41547" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8441a0b680a0157cad0eebe33f409214d42f3d497028f0db3ab87e95c8d93b32" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp313-cp313-win_amd64.whl", hash = "sha256:4ccf28bab26d965eabfd46c027b59a311ff6e3fa5caca204b3110bf5d316223a" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp314-cp314-macosx_11_0_universal2.whl", hash = "sha256:52c42011eb9d53139b7f859965542cc10fd2a231d5fb368dc9209865be538e95" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:2fe61b18f19301d69529f9abc28c948383cf239b1383cabc305a0e3ba0b2d870" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:5a08919ab77c79f75390d6ffa74dba901a19ad129ee59847b2b479203611d6f5" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp314-cp314-win_amd64.whl", hash = "sha256:19abd4563a3d8f4180a421939246c19e57e14f793ff9be8e095877f0e4dd022e" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp314-cp314t-macosx_11_0_universal2.whl", hash = "sha256:3dfaa5800738890d28282a3d863c636ec099da681f5f1ebab0d3d12c7d90a57c" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:80809411d81420ba328ae36905255094156cf3ab0e7e4bd7653dfab1848f1a5a" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f732e9d1cc985bd2bd51248e697a0c645412e9f77b7fa787376236d262a9b9e2" },
+    { url = "https://py.mujoco.org/mujoco-studio/mujoco_studio-4.0.2.dev1032121181-cp314-cp314t-win_amd64.whl", hash = "sha256:53084aed2d3f3a791dd7cacfd7ca4d09317ad7ad0d80c35f400eeabee99afeeb" },
 ]
 
 [[package]]
 name = "mujoco-studio-wasm"
-version = "4.0.2.dev1027550301"
+version = "4.0.2.dev1032121181"
 source = { registry = "https://py.mujoco.org/" }
 wheels = [
-    { url = "https://py.mujoco.org/mujoco-studio-wasm/mujoco_studio_wasm-4.0.2.dev1027550301-py3-none-any.whl", hash = "sha256:b1e0d29ad2ae5294fc989f23877ce50dc4f626b12ee1175fb37129276966641e" },
+    { url = "https://py.mujoco.org/mujoco-studio-wasm/mujoco_studio_wasm-4.0.2.dev1032121181-py3-none-any.whl", hash = "sha256:72620898c7e8dea52c624ecfef95561b385458fe0ea53dd8dd7b50f966f1ac59" },
 ]
 
 [[package]]
 name = "mujoco-warp"
-version = "4.0.0"
-source = { git = "https://github.com/google-deepmind/mujoco_warp?branch=deepmind#0f8c71b7514f986af95727bdfd2bf3f4e012bcba" }
+version = "4.0.1"
+source = { git = "https://github.com/google-deepmind/mujoco_warp?branch=deepmind#f7126368a4f6229ce0c6422dd64a3363fd8eb383" }
 dependencies = [
     { name = "absl-py" },
     { name = "etils", extra = ["epath"] },
-    { name = "mujoco-core", extra = ["rendering"] },
+    { name = "mujoco-core" },
     { name = "numpy" },
     { name = "warp-lang" },
 ]
@@ -2001,10 +1995,10 @@ dependencies = [
     { name = "numpy" },
     { name = "reaf" },
     { name = "torch", version = "2.13.0+cu129", source = { registry = "https://download.pytorch.org/whl/cu129" }, marker = "extra == 'group-8-reaf-sim-cu12'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'darwin' and extra != 'group-8-reaf-sim-cu12') or (extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'darwin' or extra != 'group-8-reaf-sim-cpu') and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'group-8-reaf-sim-cpu') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
     { name = "warp-lang" },
-    { name = "warp-optix", marker = "(python_full_version < '3.13' and platform_machine == 'AMD64' and sys_platform == 'linux') or (python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux') or (python_full_version < '3.13' and platform_machine == 'AMD64' and sys_platform == 'win32') or (python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'win32')" },
+    { name = "warp-optix", marker = "python_full_version < '3.13' and ((platform_machine == 'AMD64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or (platform_machine == 'x86_64' and sys_platform == 'win32'))" },
 ]
 
 [package.dev-dependencies]
@@ -2041,7 +2035,7 @@ requires-dist = [
     { name = "reaf", specifier = ">=1.1.2" },
     { name = "torch", specifier = ">=2.7.0,<2.16" },
     { name = "warp-lang", specifier = ">=1.19.0,<1.19.1", index = "https://pypi.nvidia.com/" },
-    { name = "warp-optix", marker = "(python_full_version == '3.12.*' and platform_machine == 'AMD64' and sys_platform == 'linux') or (python_full_version == '3.12.*' and platform_machine == 'x86_64' and sys_platform == 'linux') or (python_full_version == '3.12.*' and platform_machine == 'AMD64' and sys_platform == 'win32') or (python_full_version == '3.12.*' and platform_machine == 'x86_64' and sys_platform == 'win32')", specifier = ">=0.3.0" },
+    { name = "warp-optix", marker = "python_full_version == '3.12.*' and ((platform_machine == 'AMD64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or (platform_machine == 'x86_64' and sys_platform == 'win32'))", specifier = ">=0.3.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -2328,19 +2322,19 @@ resolution-markers = [
     "python_full_version < '3.13'",
 ]
 dependencies = [
-    { name = "cuda-bindings", version = "12.9.11", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "cuda-toolkit", version = "12.9.1", source = { registry = "https://pypi.org/simple" }, extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "cuda-bindings", version = "12.9.11", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "cuda-toolkit", version = "12.9.1", source = { registry = "https://pypi.org/simple" }, extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
     { name = "filelock", marker = "extra == 'group-8-reaf-sim-cu12'" },
     { name = "fsspec", marker = "extra == 'group-8-reaf-sim-cu12'" },
     { name = "jinja2", marker = "extra == 'group-8-reaf-sim-cu12'" },
     { name = "networkx", marker = "extra == 'group-8-reaf-sim-cu12'" },
-    { name = "nvidia-cudnn-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "nvidia-cusparselt-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "nvidia-nccl-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "nvidia-nvshmem-cu12", marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "nvidia-cudnn-cu12", marker = "(sys_platform == 'linux' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "nvidia-cusparselt-cu12", marker = "(sys_platform == 'linux' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "nvidia-nccl-cu12", marker = "(sys_platform == 'linux' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "nvidia-nvshmem-cu12", marker = "(sys_platform == 'linux' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
     { name = "setuptools", marker = "extra == 'group-8-reaf-sim-cu12'" },
     { name = "sympy", marker = "extra == 'group-8-reaf-sim-cu12'" },
-    { name = "triton", version = "3.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "triton", version = "3.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' or extra == 'group-8-reaf-sim-cpu') and extra == 'group-8-reaf-sim-cu12'" },
     { name = "typing-extensions", marker = "extra == 'group-8-reaf-sim-cu12'" },
 ]
 wheels = [
@@ -2369,18 +2363,18 @@ resolution-markers = [
 dependencies = [
     { name = "cuda-bindings", version = "13.5.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
     { name = "cuda-toolkit", version = "13.2.2", source = { registry = "https://pypi.org/simple" }, extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "filelock", marker = "(sys_platform == 'darwin' and extra != 'group-8-reaf-sim-cu12') or (extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "fsspec", marker = "(sys_platform == 'darwin' and extra != 'group-8-reaf-sim-cu12') or (extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "jinja2", marker = "(sys_platform == 'darwin' and extra != 'group-8-reaf-sim-cu12') or (extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "networkx", marker = "(sys_platform == 'darwin' and extra != 'group-8-reaf-sim-cu12') or (extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "filelock", marker = "(sys_platform == 'darwin' or extra != 'group-8-reaf-sim-cpu') and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "fsspec", marker = "(sys_platform == 'darwin' or extra != 'group-8-reaf-sim-cpu') and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "jinja2", marker = "(sys_platform == 'darwin' or extra != 'group-8-reaf-sim-cpu') and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "networkx", marker = "(sys_platform == 'darwin' or extra != 'group-8-reaf-sim-cpu') and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
     { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
     { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
     { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
     { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "setuptools", marker = "(sys_platform == 'darwin' and extra != 'group-8-reaf-sim-cu12') or (extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "sympy", marker = "(sys_platform == 'darwin' and extra != 'group-8-reaf-sim-cu12') or (extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "setuptools", marker = "(sys_platform == 'darwin' or extra != 'group-8-reaf-sim-cpu') and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
+    { name = "sympy", marker = "(sys_platform == 'darwin' or extra != 'group-8-reaf-sim-cpu') and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
     { name = "triton", version = "3.9.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
-    { name = "typing-extensions", marker = "(sys_platform == 'darwin' and extra != 'group-8-reaf-sim-cu12') or (extra != 'group-8-reaf-sim-cpu' and extra != 'group-8-reaf-sim-cu12') or (extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12')" },
+    { name = "typing-extensions", marker = "(sys_platform == 'darwin' or extra != 'group-8-reaf-sim-cpu') and extra != 'group-8-reaf-sim-cu12' or extra == 'group-8-reaf-sim-cpu' and extra == 'group-8-reaf-sim-cu12'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/17/24/7b9b755e8c4dd2395c6a94bab6a4ed8aded1735ff2538bc63cbba8abeddd/torch-2.15.0-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:593e5fd0c204284890d1c3dff643be34e549e1d24523e13402510f960d4da438", size = 138558517, upload-time = "2026-10-28T15:16:35.918Z" },
