@@ -8,6 +8,8 @@ MuJoCo Playground follows `MuJoCo's semantic versioning
 Upcoming Version (not yet released)
 -----------------------------------
 
+- Added Dyna Robotics Taku mobile manipulator simulation model (``robots/dyna_taku``).
+
 Version 1.1.0 (November 23, 2026)
 ---------------------------------
 

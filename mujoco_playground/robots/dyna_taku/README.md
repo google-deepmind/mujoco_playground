@@ -1,0 +1,43 @@
+# Dyna Taku
+
+Simulation model and constants for the **Dyna Robotics Taku** mobile dual-arm
+manipulator, loaded from
+[MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie/tree/main/dyna_taku).
+
+## Model Overview
+
+| | |
+| --- | --- |
+| Source URI | `github:google-deepmind/mujoco_menagerie/dyna_taku/taku.xml` |
+| Root body | `agv_base_link` (`floating_base` free joint) |
+| Base | 4-wheel swerve drive (4 continuous steering position actuators, 4 wheel velocity actuators) |
+| Torso | 4-DoF folding column (`folding_low_joint`, `folding_high_joint`, `waist_pitch_joint`, `waist_yaw_joint`) |
+| Head | 3-DoF neck (`head_yaw_joint`, `head_roll_joint`, `head_pitch_joint`) |
+| Arms | Dual 7-DoF arms (`left_*` / `right_*`: shoulder pitch/roll/yaw, elbow, wrist yaw/pitch/roll) |
+| Grippers | Dual DynaClaw parallel grippers (`left_gripper_joint`, `right_gripper_joint`), each driving the rear finger with the front finger coupled at `-1` ratio |
+| Actuators | 31 total (`constant.ACTUATORS`) |
+| Cameras | Stereo head (`head_camera_left_optical_center_frame`, `head_camera_right_optical_center_frame`) and dual wrist (`left_gripper_camera_frame`, `right_gripper_camera_frame`), 640×480 |
+| Sites | End-effector FK targets (`left_ee_fk_target_frame`, `right_ee_fk_target_frame`), finger tip frames, 3 lidar frames, and `agv_imu_frame` |
+| Keyframe | `home` (upright folding pose with grippers partially open) |
+
+## Usage
+
+Attach the Taku `MjSpec` to a scene with a ground plane:
+
+```python
+import mujoco
+from mujoco_playground.robots.dyna_taku.sim import scene
+
+spec = mujoco.MjSpec()
+spec.worldbody.add_geom(
+    name="floor",
+    type=mujoco.mjtGeom.mjGEOM_PLANE,
+    size=[0, 0, 0.05],
+)
+spec.attach(scene.taku(), prefix="taku/", frame=spec.worldbody.add_frame())
+model = spec.compile()
+```
+
+Use `constant.py` for canonical joint, actuator, camera, and site names when
+binding `reaf-sim` devices (e.g., `ActuatorDevice`, `CameraDevice`) in
+downstream tasks.

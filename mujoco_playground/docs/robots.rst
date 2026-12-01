@@ -31,6 +31,10 @@ Supported Robots
       - ``sim``
       - —
       - 29-DoF humanoid robot for whole-body motion tracking.
+    * - **Dyna Taku** (``robots/dyna_taku``)
+      - ``sim``
+      - —
+      - 31-actuator bimanual mobile manipulator with 4-wheel swerve base, 4-DoF folding torso, 3-DoF head, dual 7-DoF arms, DynaClaw grippers, and 4 cameras.
 
 SO-101 Setup
 ------------
@@ -92,3 +96,31 @@ macOS (uses ``libusb`` in user space; no ``ip link`` setup needed):
     The RealSense D405 exposes multiple color UVC streams on both Linux and macOS. Select the **ISP RGB stream**
     (bright, ``640x480`` ``4:3``, no corner vignetting—``...-video-index4`` on Linux) rather than the raw stereo sensor
     (dark, ``424x240`` ``16:9``, heavy corner vignetting—``...-video-index2`` on Linux).
+
+Dyna Taku
+---------
+
+The `Dyna Robotics Taku <https://github.com/google-deepmind/mujoco_menagerie/tree/main/dyna_taku>`_ mobile manipulator is
+loaded from MuJoCo Menagerie via ``mujoco_playground.robots.dyna_taku.sim``:
+
+- **Base**: 4-wheel swerve drive (4 continuous steering position actuators, 4 wheel velocity actuators).
+- **Torso & Head**: 4-DoF folding column and 3-DoF neck.
+- **Arms & Grippers**: Dual 7-DoF arms with DynaClaw parallel grippers (31 actuators total in ``constant.ACTUATORS``).
+- **Sensors**: Stereo head cameras, dual wrist cameras (``constant.CAMERAS``), end-effector and finger-tip sites, 3 lidar
+  frames, and an IMU frame.
+
+Attach ``scene.taku()`` to a scene with a ground plane:
+
+.. code-block:: python
+
+    import mujoco
+    from mujoco_playground.robots.dyna_taku.sim import scene
+
+    spec = mujoco.MjSpec()
+    spec.worldbody.add_geom(
+        name="floor",
+        type=mujoco.mjtGeom.mjGEOM_PLANE,
+        size=[0, 0, 0.05],
+    )
+    spec.attach(scene.taku(), prefix="taku/", frame=spec.worldbody.add_frame())
+    model = spec.compile()
