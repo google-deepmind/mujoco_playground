@@ -339,6 +339,52 @@ class ViewerTest(absltest.TestCase):
     sliced = backend.world_model_fields(model, ids=np.array([0, 2]))
     self.assertEqual(sliced['light_diffuse'].shape, (2, 1, 3))
 
+  def test_to_world_timestep_slices_observations_and_discount(self):
+    sim = simulator_module.Simulator(
+        mj_spec=self.spec, nworld=3, impl=types.Impl.WARP, xpu_device='cpu'
+    )
+    cams = torch.stack(
+        [torch.full((3, 4, 4), float(w), dtype=torch.float32) for w in range(3)]
+    )
+    tactile = torch.stack([
+        torch.full((4, 4), float(w + 10), dtype=torch.float32) for w in range(3)
+    ])
+    env = mock.MagicMock()
+    env.reset.return_value = dm_env.TimeStep(
+        step_type=torch.full((3,), int(dm_env.StepType.FIRST)),
+        reward=torch.tensor([1.0, 2.0, 3.0]),
+        discount=torch.tensor([0.9, 0.8, 0.7]),
+        observation={
+            'camera': cams,
+            'tactile': tactile,
+            'instruction': np.array(['w0', 'w1', 'w2']),
+            'meta': 'label',
+        },
+    )
+    backend = self._make_backend(
+        sim, xpu_device='cpu', world_id=1, environment=env
+    )
+
+    ts = backend.reset()
+    assert isinstance(ts.observation, dict)
+    self.assertIsInstance(ts.observation['camera'], np.ndarray)
+    self.assertEqual(ts.observation['camera'].shape, (1, 3, 4, 4))
+    np.testing.assert_allclose(ts.observation['camera'], 1.0)
+    self.assertEqual(ts.observation['tactile'].shape, (1, 4, 4))
+    np.testing.assert_allclose(ts.observation['tactile'], 11.0)
+    np.testing.assert_array_equal(ts.observation['instruction'], ['w1'])
+    self.assertEqual(ts.observation['meta'], 'label')
+    np.testing.assert_allclose(ts.discount, 0.8)
+
+    # Switching active world slices the cached timestep to the new world.
+    backend.set_world_id(2)
+    ts2 = backend.timestep
+    assert ts2 is not None and isinstance(ts2.observation, dict)
+    np.testing.assert_allclose(ts2.observation['camera'], 2.0)
+    np.testing.assert_allclose(ts2.observation['tactile'], 12.0)
+    np.testing.assert_array_equal(ts2.observation['instruction'], ['w2'])
+    np.testing.assert_allclose(ts2.discount, 0.7)
+
 
 if __name__ == '__main__':
   absltest.main()

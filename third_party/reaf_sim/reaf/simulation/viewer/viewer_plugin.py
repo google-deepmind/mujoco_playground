@@ -296,6 +296,14 @@ class ReafViewerPlugin(plugin.ViewerPlugin):
       )
 
   @messages.handler
+  def on_world_changed(self, event: reaf_messages.WorldChangedEvent) -> None:
+    """Refreshes active-world observations and resets per-world plot state."""
+    self._timestep = event.timestep
+    self.n_steps = 0
+    if self.reward_plot is not None:
+      self.reward_plot.clear()
+
+  @messages.handler
   def on_update(self, _: messages.UpdateEvent) -> None:
     """Handles REAF keyboard shortcuts and updates the status bar."""
     assert self._app is not None

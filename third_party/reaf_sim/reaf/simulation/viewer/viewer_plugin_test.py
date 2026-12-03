@@ -487,6 +487,41 @@ class ReafViewerPluginTest(parameterized.TestCase):
     self.plugin.build_reaf_gui(messages.BuildGuiEvent())
     self.mock_image.assert_called_once()
 
+  def test_world_changed_refreshes_obs2d_and_resets_plot(self):
+    plugin = viewer_plugin.ReafViewerPlugin(reward_legends=['reward'])
+    plugin.on_studio_app_init(studio_app.InitEvent(app=self.app))
+    obs_w0 = {'camera': np.full((1, 4, 4, 3), 10, dtype=np.uint8)}
+    obs_w1 = {'camera': np.full((1, 4, 4, 3), 99, dtype=np.uint8)}
+
+    plugin.on_timestep(reaf_messages.TimestepEvent(dm_env.restart(obs_w0)))
+    plugin.on_timestep(
+        reaf_messages.TimestepEvent(dm_env.transition(np.float32(1.0), obs_w0))
+    )
+    plugin.on_update(messages.UpdateEvent())
+    self.assertEqual(plugin.episode_count, 1)
+    self.assertEqual(plugin.n_steps, 1)
+    assert plugin.reward_plot is not None
+    self.assertEqual(int(plugin.reward_plot.figure.linepnt[0]), 1)
+
+    # Switching active world updates Obs 2D and resets plot/step counters
+    # without incrementing episode_count.
+    self.viewer.upload_image.reset_mock()
+    plugin.on_world_changed(
+        reaf_messages.WorldChangedEvent(
+            world_id=1,
+            timestep=dm_env.transition(np.float32(2.0), obs_w1),
+        )
+    )
+    plugin.on_update(messages.UpdateEvent())
+    self.assertEqual(plugin.episode_count, 1)
+    self.assertEqual(plugin.n_steps, 0)
+    self.assertEqual(int(plugin.reward_plot.figure.linepnt[0]), 0)
+    self.viewer.upload_image.assert_called_once()
+    arr = np.frombuffer(
+        self.viewer.upload_image.call_args.args[1], dtype=np.uint8
+    )
+    self.assertEqual((int(arr.min()), int(arr.max())), (99, 99))
+
 
 if __name__ == '__main__':
   absltest.main()

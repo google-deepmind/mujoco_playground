@@ -488,9 +488,18 @@ class SimPluginWorldsTest(SimPluginTest):
             active_sim=1, ids=np.arange(4, dtype=np.int64), seq=1
         )
     )
-    # Refreshing the cached timestep while paused must not emit TimestepEvent.
+    # Refreshing the cached timestep while paused must not emit TimestepEvent,
+    # but emits WorldChangedEvent so viewer displays refresh to world 1.
     self.assertEmpty(self._sync())
     self.assertEqual(self.backend.world_id, 1)
+    world_events = [
+        e
+        for e in self.sim_events
+        if isinstance(e, reaf_messages.WorldChangedEvent)
+    ]
+    self.assertLen(world_events, 1)
+    self.assertEqual(world_events[0].world_id, 1)
+    self.assertEqual(world_events[0].timestep, self.backend.world_timesteps[1])
 
     # Unpausing steps world 1 rather than resetting all worlds via auto_reset.
     self.viewer_endpoint.send_to_sim(_pause_snapshot(sim.PauseState.UNPAUSED))

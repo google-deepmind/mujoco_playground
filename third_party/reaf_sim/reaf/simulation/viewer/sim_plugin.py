@@ -332,8 +332,9 @@ class SimPlugin(plugin.SimPlugin):
   def on_step(self, event: messages.StepEvent) -> None:
     """Resets or steps the backend, then syncs it into the CPU mirror."""
     start_time = time.time()
-    # Refresh the cached timestep when the active world changes without
-    # emitting TimestepEvent (so paused UI counters and plots do not advance).
+    # Refresh the cached timestep when the active world changes and notify the
+    # viewer via WorldChangedEvent (not TimestepEvent, so paused UI counters do
+    # not advance).
     if (
         isinstance(self._backend, WorldsBackend)
         and self._backend.world_id != self._world_id
@@ -341,6 +342,12 @@ class SimPlugin(plugin.SimPlugin):
       self._world_id = self._backend.world_id
       if self._timestep is not None:
         self._timestep = self._backend.timestep
+        if self._timestep is not None and self._handle is not None:
+          self._handle.send_to_viewer(
+              reaf_messages.WorldChangedEvent(
+                  world_id=self._world_id, timestep=self._timestep
+              )
+          )
 
     ended = self._timestep is not None and self._timestep.last()
     new_timestep = None

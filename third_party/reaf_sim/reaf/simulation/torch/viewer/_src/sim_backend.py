@@ -84,18 +84,39 @@ class TorchSimBackend(Generic[gdmr_types.PolicyDataType]):
       x = torch.as_tensor(x)
       return (x[self._world_id] if x.ndim else x).detach().cpu().numpy()
 
+    def to_world_obs(x: object) -> object:
+      if not isinstance(x, (torch.Tensor, np.ndarray)):
+        return x
+      # Preserve the leading batch dim (1) so ReafViewerPlugin distinguishes
+      # 4D+ camera images and 3D spatial maps from unbatched 1D vectors.
+      if x.ndim > 0 and x.shape[0] == self._simulator.nworld:
+        x = x[self._world_id : self._world_id + 1]
+      return (
+          x.detach().cpu().numpy() if isinstance(x, torch.Tensor) else x.copy()
+      )
+
     reward = (
         None
         if batch_timestep.reward is None
         else tree.map_structure(to_world, batch_timestep.reward)
+    )
+    discount = (
+        None
+        if batch_timestep.discount is None
+        else tree.map_structure(to_world, batch_timestep.discount)
+    )
+    observation = (
+        None
+        if batch_timestep.observation is None
+        else tree.map_structure(to_world_obs, batch_timestep.observation)
     )
     return dm_env.TimeStep(
         step_type=dm_env.StepType(
             int(batch_timestep.step_type[self._world_id])
         ),
         reward=reward,
-        discount=batch_timestep.discount,
-        observation=batch_timestep.observation,
+        discount=discount,
+        observation=observation,
     )
 
   def reset(self) -> dm_env.TimeStep:

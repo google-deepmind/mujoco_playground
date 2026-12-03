@@ -33,6 +33,19 @@ class TimestepEvent(messages.Event):
 
 
 @dataclasses.dataclass(frozen=True)
+class WorldChangedEvent(messages.Event):
+  """Sent from sim to viewer when the active world changes.
+
+  Carries the newly selected world's index and latest single-world timestep so
+  viewer-side handlers can refresh active-world displays (such as 2D
+  observations and reward plots) without treating the switch as a new step.
+  """
+
+  world_id: int
+  timestep: dm_env.TimeStep
+
+
+@dataclasses.dataclass(frozen=True)
 class InstructionEvent(messages.Event):
   """Sent from viewer to sim when the user submits a new instruction."""
 
