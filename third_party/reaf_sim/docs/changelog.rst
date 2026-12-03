@@ -8,6 +8,7 @@ Upcoming Version (not yet released)
   :class:`~reaf.simulation.torch.flat_scene.Environment` to preserve PyTorch autograd through
   :class:`~reaf.simulation.torch.TaskLayer` and custom differentiable :class:`~reaf.simulation.torch.DeviceLayer`
   implementations (e.g., learned world models).
+- Added :class:`~reaf.simulation.torch.RangefinderDevice` for site and camera depth sensing.
 
 Version 1.1.0 (November 23, 2026)
 ---------------------------------
