@@ -138,7 +138,7 @@ class ActuatorDevice(device.Device):
           range(out_adr, out_adr + int(mj_model.actuator_outnum[act.id]))
       )
 
-      # Precompute activation slots to set (setpoint) or zero in set_ctrl.
+      # Precompute activation slots to set (setpoint) or zero in reset_act.
       act_adr = int(mj_model.actuator_actadr[act.id])
       act_num = int(mj_model.actuator_actnum[act.id])
       if act_adr >= 0 and act_num > 0:
@@ -360,7 +360,7 @@ class ActuatorDevice(device.Device):
   # Puppet API - resetter calls these.
 
   def set_ctrl(self, env_mask: torch.Tensor | None, ctrl: torch.Tensor) -> None:
-    """Set actuator control and reset stateful activations for environments."""
+    """Set actuator control for specified environments."""
     if env_mask is None:
       self._data.ctrl[:, self._ctrl_ids] = ctrl
     else:
@@ -369,6 +369,10 @@ class ActuatorDevice(device.Device):
           env_mask.unsqueeze(1), ctrl, curr
       )
 
+  def reset_act(
+      self, env_mask: torch.Tensor | None, ctrl: torch.Tensor
+  ) -> None:
+    """Reset stateful activations from ctrl (seed setpoints, zero internals)."""
     if self._act_setpoint_ids is not None:
       setpoint_ctrl = ctrl[..., self._act_setpoint_local_ctrl_ids].to(
           dtype=self._data.act.dtype

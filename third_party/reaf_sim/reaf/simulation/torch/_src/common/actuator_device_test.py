@@ -262,14 +262,16 @@ class RuntimeTest(parameterized.TestCase):
     self.assertTrue(m["dc/actuator_force"].ne(0.0).all())
     self.assertTrue((sim.data.ctrl[:, 0] == 0.0).all())
 
-    # Verify set_ctrl updates the mapped ctrl span and resets stateful act.
+    # Verify set_ctrl updates the mapped ctrl span and reset_act resets act.
     dev.set_ctrl(None, dev.home_ctrl)
+    dev.reset_act(None, dev.home_ctrl)
     self.assertTrue((sim.data.ctrl[:, 1 : 1 + num_ctrl] == 0.0).all())
     if sim.mj_model.na > 0:
       self.assertTrue((sim.data.act == 0.0).all())
     if nworld > 1 and num_ctrl > 0:
       mask = torch.tensor([True, False], device=xpu_device)
       dev.set_ctrl(mask, ctrl)
+      dev.reset_act(mask, ctrl)
       np.testing.assert_allclose(
           sim.data.ctrl[0, 1 : 1 + num_ctrl].cpu().numpy(), ctrl_vals
       )
@@ -440,8 +442,8 @@ class RuntimeTest(parameterized.TestCase):
     )
 
   @parameterized.parameters(types.Impl.CPP, types.Impl.WARP)
-  def test_set_ctrl_resets_stateful_act(self, impl: types.Impl):
-    """set_ctrl sets clamped slew/filter setpoints and zeros internal act."""
+  def test_reset_act_resets_stateful_act(self, impl: types.Impl):
+    """reset_act sets clamped slew/filter setpoints and zeros internal act."""
     nworld = 1 if impl == types.Impl.CPP else 2
     xml = """
     <mujoco>
@@ -476,7 +478,7 @@ class RuntimeTest(parameterized.TestCase):
     )
     xpu_device = sim.data.ctrl.device
 
-    # Pre-fill act with stale non-zero values before calling set_ctrl.
+    # Pre-fill act with stale non-zero values; set_ctrl must leave act intact.
     sim.data.act[:] = 9.0
     # Control vector: [pid_pos=0.8, pid_vel=0.1, dc_pos=-0.9, filt=0.7].
     target = torch.tensor(
@@ -491,17 +493,20 @@ class RuntimeTest(parameterized.TestCase):
     # Expected act: [pid_slew=0.4, pid_int=0, dc_slew=-0.6, dc_curr=0, filt=0.3]
     expected = np.array([0.4, 0.0, -0.6, 0.0, 0.3], dtype=np.float32)
 
+    dev.set_ctrl(None, target)
+    np.testing.assert_allclose(sim.data.act.cpu().numpy(), 9.0)
+
     prev_mode = None
     if xpu_device.type == "cuda":
       prev_mode = torch.cuda.get_sync_debug_mode()
       self.addCleanup(torch.cuda.set_sync_debug_mode, prev_mode)
       torch.cuda.set_sync_debug_mode("error")
 
-    dev.set_ctrl(None, target)
+    dev.reset_act(None, target)
 
     if nworld > 1:
       sim.data.act[0] = 5.0
-      dev.set_ctrl(mask, target_masked)
+      dev.reset_act(mask, target_masked)
 
     if prev_mode is not None:
       torch.cuda.set_sync_debug_mode(prev_mode)

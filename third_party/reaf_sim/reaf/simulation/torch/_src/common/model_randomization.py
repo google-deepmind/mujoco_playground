@@ -134,10 +134,12 @@ def randomize_actuator_gains(
         "randomize_actuator_gains only supports affine biastype actuators."
     )
   if ki_noise is not None and any(
-      a.gaintype != mujoco.mjtGain.mjGAIN_PID for a in actuators
+      a.gaintype != mujoco.mjtGain.mjGAIN_PID or a.gainprm[0] <= 0
+      for a in actuators
   ):
     raise ValueError(
-        "randomize_actuator_gains ki_noise is only supported for PID actuators."
+        "randomize_actuator_gains ki_noise is only supported for PID actuators"
+        " compiled with ki > 0."
     )
 
   bound = model.bind_pattern(spec, mujoco.mjtObj.mjOBJ_ACTUATOR, pattern)

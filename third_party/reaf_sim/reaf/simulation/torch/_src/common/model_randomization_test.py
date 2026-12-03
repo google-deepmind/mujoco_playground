@@ -50,6 +50,7 @@ XML = """
   <actuator>
     <general name="test_actuator" joint="joint1" biastype="affine" gainprm="10" biasprm="0 -10 0.1"/>
     <pid name="test_pid" joint="joint2" kp="20" kv="2" ki="3"/>
+    <pid name="pid_slew_no_ki" joint="joint2" kp="20" kv="2" slewmax="5"/>
   </actuator>
 </mujoco>
 """
@@ -505,6 +506,14 @@ class RandomizeFieldTest(absltest.TestCase):
           ki_noise=noise.Noise(
               dist=noise.Uniform(low=0.5, high=1.5), op="scale"
           ),
+      )
+    with self.assertRaisesRegex(ValueError, "compiled with ki > 0"):
+      model_randomization.randomize_actuator_gains(
+          self.model,  # pyrefly: ignore[bad-argument-type]
+          self.spec,
+          self.device,
+          pattern="pid_slew_no_ki",
+          ki_noise=noise.Noise(dist=noise.Uniform(low=0.5, high=1.5), op="add"),
       )
 
   def test_randomize_mixed_actuator_gains_sync_free(self):
