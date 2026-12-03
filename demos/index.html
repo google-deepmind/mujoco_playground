@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MuJoCo Playground — Demos</title>
+
+    <meta property="og:url" content="https://playground.mujoco.org/demos/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="MuJoCo Playground — Demos" />
+    <meta
+      property="og:image"
+      content="https://playground.mujoco.org/demos/2026_turkey/preview.webp"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="MuJoCo Playground — Demos" />
+    <meta
+      name="twitter:image"
+      content="https://playground.mujoco.org/demos/2026_turkey/preview.webp"
+    />
+
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23f56e41'/%3E%3Cstop offset='50%25' stop-color='%2314b9c3'/%3E%3Cstop offset='100%25' stop-color='%23a028b4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='7.41' fill='url(%23g)'/%3E%3Cpath fill='%23fff' d='m16,27.69l-5.15-12.35-1.86,10.87h-3.34L9.68,5.1h0l6.38,15.18,6.65-15.18h0l3.64,21.11h-3.34l-1.65-10.85-5.36,12.33h0Z'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      :root {
+        --ink: #14234b;
+        --body: #24324a;
+        --muted: #5a677d;
+        --surface: #f7f9fc;
+        --border: #e4e9f1;
+        --teal-dark: #0c7e86;
+        --brand-gradient: linear-gradient(
+          90deg,
+          #f56e41 0%,
+          #14b9c3 50%,
+          #a028b4 100%
+        );
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        max-width: 1080px;
+        margin: 0 auto 80px;
+        padding: 0 24px;
+        font-family:
+          "DM Sans",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        line-height: 1.65;
+        color: var(--body);
+        background: #ffffff;
+        font-size: 18px;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .top-accent {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: var(--brand-gradient);
+        z-index: 100;
+      }
+
+      .site-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 18px 0 14px;
+        margin-bottom: 36px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .site-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 17px;
+        color: var(--ink);
+        text-decoration: none;
+        letter-spacing: -0.01em;
+      }
+
+      .site-brand svg {
+        width: 26px;
+        height: 26px;
+        flex-shrink: 0;
+      }
+
+      .site-tabs {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #f3f6fa;
+        padding: 4px;
+        border-radius: 9px;
+      }
+
+      .site-tabs a {
+        padding: 6px 14px;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #4a5568;
+        text-decoration: none;
+        transition:
+          background 0.15s,
+          color 0.15s;
+      }
+
+      .site-tabs a:hover {
+        color: var(--ink);
+      }
+
+      .page-header {
+        margin-bottom: 28px;
+      }
+
+      .page-header h1 {
+        margin: 0;
+        font-size: 34px;
+        font-weight: 700;
+        color: var(--ink);
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+      }
+
+      .demo-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 460px));
+        gap: 24px;
+      }
+
+      .demo-card {
+        display: block;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+        text-decoration: none;
+        color: var(--ink);
+        transition:
+          transform 0.18s ease,
+          box-shadow 0.18s ease,
+          border-color 0.18s ease;
+      }
+
+      .demo-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 28px rgba(20, 35, 75, 0.1);
+        border-color: rgba(20, 185, 195, 0.45);
+      }
+
+      .demo-thumb-wrap {
+        background: #0a2239;
+        aspect-ratio: 16 / 10;
+        overflow: hidden;
+      }
+
+      .demo-thumb-wrap img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.25s ease;
+      }
+
+      .demo-card:hover .demo-thumb-wrap img {
+        transform: scale(1.02);
+      }
+
+      .demo-caption {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 18px;
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .demo-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .demo-date {
+        font-family: "DM Mono", monospace;
+        font-size: 13px;
+        font-weight: 400;
+        color: var(--muted);
+      }
+
+      .demo-caption span.arrow {
+        color: var(--teal-dark);
+        transition: transform 0.15s ease;
+      }
+
+      .demo-card:hover .demo-caption span.arrow {
+        transform: translateX(3px);
+      }
+
+      footer {
+        margin-top: 64px;
+        padding-top: 24px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      footer a {
+        color: var(--teal-dark);
+        text-decoration: none;
+      }
+
+      footer a:hover {
+        text-decoration: underline;
+      }
+
+      @media (max-width: 760px) {
+        .site-nav {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+        .page-header h1 {
+          font-size: 28px;
+        }
+      }
+    </style>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        const grid = document.querySelector(".demo-grid");
+        if (!grid) return;
+        const cards = Array.from(grid.querySelectorAll(".demo-card"));
+        cards.sort((a, b) =>
+          (b.dataset.date || "").localeCompare(a.dataset.date || ""),
+        );
+        cards.forEach((card) => grid.appendChild(card));
+      });
+    </script>
+  </head>
+  <body>
+    <div class="top-accent"></div>
+
+    <nav class="site-nav" aria-label="Site navigation">
+      <a class="site-brand" href="../">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 32 32"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient
+              id="nav-reaf-grad"
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="100%"
+            >
+              <stop offset="0%" stop-color="#f56e41" />
+              <stop offset="50%" stop-color="#14b9c3" />
+              <stop offset="100%" stop-color="#a028b4" />
+            </linearGradient>
+          </defs>
+          <rect
+            x="0"
+            y="0"
+            width="32"
+            height="32"
+            rx="7.41"
+            ry="7.41"
+            fill="url(#nav-reaf-grad)"
+          />
+          <path
+            fill="#ffffff"
+            d="m16,27.69l-5.15-12.35-1.86,10.87h-3.34L9.68,5.1h0l6.38,15.18,6.65-15.18h0l3.64,21.11h-3.34l-1.65-10.85-5.36,12.33h0Z"
+          />
+        </svg>
+        <span>MuJoCo Playground</span>
+      </a>
+      <div class="site-tabs">
+        <a href="../">Playground 1.0</a>
+        <a href="../rss2025/">RSS 2025</a>
+      </div>
+    </nav>
+
+    <header class="page-header">
+      <h1>Demos</h1>
+    </header>
+
+    <main>
+      <div class="demo-grid">
+        <a class="demo-card" href="2026_turkey/" data-date="2026-11-26">
+          <div class="demo-thumb-wrap">
+            <img
+              src="2026_turkey/preview.webp"
+              alt="Thanksgiving Turkey interactive demo"
+            />
+          </div>
+          <div class="demo-caption">
+            <span>Thanksgiving Turkey</span>
+            <span class="demo-right">
+              <time class="demo-date" datetime="2026-11-26">Nov 2026</time>
+              <span class="arrow" aria-hidden="true">&rarr;</span>
+            </span>
+          </div>
+        </a>
+      </div>
+    </main>
+
+    <footer>
+      <span>Google DeepMind Robotics Simulation Team</span>
+      <span>
+        <a
+          href="https://github.com/google-deepmind/mujoco_playground/blob/main/LICENSE"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Apache 2.0 License</a
+        >
+        &middot;
+        <a href="../rss2025/">RSS 2025 Archive</a>
+      </span>
+    </footer>
+  </body>
+</html>
