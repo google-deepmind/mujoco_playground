@@ -15,6 +15,8 @@
 """Simulation-side backend for reaf-sim Studio Viewer."""
 
 from collections.abc import Sequence
+import functools
+import math
 from typing import Any
 from typing import Generic
 
@@ -23,6 +25,8 @@ from gdm_robotics.interfaces import environment as gdmr_env
 from gdm_robotics.interfaces import policy as gdmr_policy
 from gdm_robotics.interfaces import types as gdmr_types
 import mujoco
+from mujoco.studio import batch_fields
+from mujoco.studio import messages
 import mujoco_warp as mjw
 import numpy as np
 from reaf.simulation.torch import simulator as simulator_module
@@ -31,6 +35,13 @@ from reaf.simulation.torch import types
 from reaf.simulation.viewer import sim_plugin
 import torch
 import tree
+
+
+@functools.cache
+def _streamable_model_fields() -> tuple[str, ...]:
+  """Returns sorted batched `mjw.Model` fields supported by the Studio viewer."""
+  batched = torch_wrapper.get_batch_mj_fields(torch_wrapper.MjObjType.MJ_MODEL)
+  return tuple(sorted(batch_fields.SUPPORTED_MODEL_FIELDS & batched))
 
 
 class TorchSimBackend(Generic[gdmr_types.PolicyDataType]):
@@ -157,6 +168,160 @@ class TorchSimBackend(Generic[gdmr_types.PolicyDataType]):
     # Run mj_forward to stabilize xfrc_applied computation of applyPerturbForce.
     mujoco.mj_forward(model, data)
 
+  # WorldsBackend methods for streaming multiple worlds to Studio.
+
+  def _normalize_world_ids(self, ids: np.ndarray) -> np.ndarray:
+    """Filters `ids` to a 1D int64 array of valid world indices."""
+    arr = np.asarray(ids, dtype=np.int64).reshape(-1)
+    return arr[(arr >= 0) & (arr < self._simulator.nworld)]
+
+  @property
+  def nworld(self) -> int:
+    return self._simulator.nworld
+
+  @property
+  def world_id(self) -> int:
+    return self._world_id
+
+  @property
+  def timestep(self) -> dm_env.TimeStep | None:
+    """The latest single-world timestep for `world_id`, or None before reset."""
+    return (
+        None
+        if self._timestep is None
+        else self._to_world_timestep(self._timestep)
+    )
+
+  def set_world_id(self, world_id: int) -> None:
+    """Mirrors `world_id` into (model, data) from the next sync on."""
+    new_id = min(max(int(world_id), 0), self.nworld - 1)
+    # Clear any active perturbation force on the previous world.
+    if new_id != self._world_id and self._simulator.impl != types.Impl.CPP:
+      self._simulator.data.xfrc_applied[self._world_id].zero_()
+    self._world_id = new_id
+
+  def has_world_reset(self, ids: np.ndarray) -> bool:
+    """Returns whether any world in `ids` is at step FIRST."""
+    if self._timestep is None:
+      return False
+    step_type = torch.as_tensor(self._timestep.step_type)
+    if step_type.ndim == 0:
+      return int(step_type) == int(dm_env.StepType.FIRST)
+    world_ids = self._normalize_world_ids(ids)
+    if len(world_ids) == 0:
+      return False
+    idx = torch.as_tensor(world_ids, dtype=torch.long, device=step_type.device)
+    return bool(torch.any(step_type[idx] == int(dm_env.StepType.FIRST)))
+
+  def sync_worlds(
+      self, model: mujoco.MjModel, ids: np.ndarray
+  ) -> tuple[np.ndarray, int]:
+    """Returns the pose state rows of worlds `ids`.
+
+    Rows are `mj_getState` rows for `BATCH_STATE_SIG` (qpos, mocap_pos,
+    mocap_quat): what the viewer needs to pose a world and nothing else, in
+    one batched device-to-host copy.
+
+    Args:
+      model: The CPU model, for the state layout.
+      ids: World indices to return.
+
+    Returns:
+      A `(len(ids), mj_stateSize(model, state_sig))` float64 array and the
+      mjtState signature of its rows.
+    """
+    sim = self._simulator
+    state_sig = messages.BATCH_STATE_SIG
+    world_ids = self._normalize_world_ids(ids)
+    count = len(world_ids)
+    if count == 0:
+      return np.empty((0, mujoco.mj_stateSize(model, state_sig))), state_sig
+
+    # CPP backend holds a single world; read its pose via mj_getState.
+    if sim.impl == types.Impl.CPP:
+      state = np.empty((1, mujoco.mj_stateSize(model, state_sig)))
+      mujoco.mj_getState(
+          model,
+          sim.data.obj,  # pyrefly: ignore[bad-argument-type]
+          state[0],
+          state_sig,  # pyrefly: ignore[bad-argument-type]
+      )
+      return state, state_sig
+
+    # Warp backend: gather qpos and mocap poses in one device-to-host transfer.
+    parts = []
+    idx: torch.Tensor | None = None
+    if model.nq > 0:
+      qpos = torch.as_tensor(sim.data.qpos)
+      idx = torch.as_tensor(world_ids, dtype=torch.long, device=qpos.device)
+      parts.append(qpos[idx].reshape(count, -1))
+    if model.nmocap > 0:
+      mocap_pos = torch.as_tensor(sim.data.mocap_pos)
+      if idx is None:
+        idx = torch.as_tensor(
+            world_ids, dtype=torch.long, device=mocap_pos.device
+        )
+      parts.append(mocap_pos[idx].reshape(count, -1))
+      parts.append(torch.as_tensor(sim.data.mocap_quat)[idx].reshape(count, -1))
+    if not parts:
+      return np.empty((count, 0), dtype=np.float64), state_sig
+    states = torch.cat(parts, dim=1).detach().cpu().numpy()
+    return np.ascontiguousarray(states, dtype=np.float64), state_sig
+
+  def world_model_fields(
+      self, model: mujoco.MjModel, ids: np.ndarray
+  ) -> dict[str, np.ndarray]:
+    """Returns the per-world model fields of worlds `ids`.
+
+    Only fields the viewer draws (`batch_fields.SUPPORTED_MODEL_FIELDS`) that
+    carry a per-world leading dimension in the simulator's model and differ
+    from the base model are returned, cast to the CPU model's dtype.
+
+    Args:
+      model: The CPU model, for field shapes and dtypes.
+      ids: World indices to return.
+
+    Returns:
+      Field name to `(len(ids), *field_shape)` array.
+    """
+    sim = self._simulator
+    world_ids = self._normalize_world_ids(ids)
+    count = len(world_ids)
+    if sim.impl == types.Impl.CPP or count == 0:
+      return {}
+
+    base_model = sim.mj_model  # What the viewer's `model` was compiled from.
+    warp_model = sim.warp_model  # The mjw.Model under `sim.model`.
+    idx: torch.Tensor | None = None
+    fields: dict[str, np.ndarray] = {}
+    for name in _streamable_model_fields():
+      template = getattr(model, name)
+      if template.size == 0:
+        continue
+      # Inspect mjw.Model directly: TorchWrapper.__getattr__ lazily tiles
+      # untouched (1, ...) arrays to nworld and invalidates CUDA graph captures.
+      if getattr(warp_model, name).shape[:1] != (sim.nworld,):
+        continue  # Not per world: the same in every world.
+
+      # Slice requested worlds, flattening matrix fields such as cam_mat0.
+      tensor = torch.as_tensor(getattr(sim.model, name))
+      if idx is None or idx.device != tensor.device:
+        idx = torch.as_tensor(world_ids, dtype=torch.long, device=tensor.device)
+      if tuple(tensor.shape[1:]) == template.shape:
+        sliced = tensor[idx]
+      elif math.prod(tensor.shape[1:]) == template.size:
+        sliced = tensor[idx].reshape(count, *template.shape)
+      else:
+        continue
+
+      # Omit fields that match the base model across every requested world.
+      raw_arr = sliced.detach().cpu().numpy()
+      base = getattr(base_model, name).astype(raw_arr.dtype, copy=False)
+      if np.array_equal(raw_arr, np.broadcast_to(base, raw_arr.shape)):
+        continue
+      fields[name] = np.ascontiguousarray(raw_arr, dtype=template.dtype)
+    return fields
+
   def apply_perturbation(self, xfrc_applied_cpu: np.ndarray) -> None:
     """Applies perturbation forces from viewer MjData to the Torch simulator."""
     xfrc_applied = torch.as_tensor(xfrc_applied_cpu, device=self._xpu_device)
@@ -193,6 +358,7 @@ def _sync_batched_model_fields(
           warp_model.opt if warp_model is not None else None,
       ),
   )
+  synced_model_fields: list[str] = []
   for obj_type, dst_obj, src_obj, warp_obj in targets:
     for name in torch_wrapper.get_batch_mj_fields(obj_type):
       dst = getattr(dst_obj, name)
@@ -215,9 +381,13 @@ def _sync_batched_model_fields(
         dst[:] = val.reshape(dst.shape)
       else:
         setattr(dst_obj, name, val.item())
+      if obj_type == torch_wrapper.MjObjType.MJ_MODEL:
+        synced_model_fields.append(name)
 
-  # Clear sameframe/simple flags so mj_forward unconditionally applies local
-  # offsets even if the field isn't randomized.
+  # Refit geom bounding spheres when geom sizes or assets were updated without
+  # a simulator set_const(), and clear sameframe shortcuts so mj_forward applies
+  # updated local frames unconditionally.
+  batch_fields.update_geom_rbound(model, synced_model_fields)
   sameframe_none = int(mujoco.mjtSameFrame.mjSAMEFRAME_NONE)
   model.body_sameframe[:] = sameframe_none
   model.body_simple[:] = 0

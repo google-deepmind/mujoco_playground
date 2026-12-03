@@ -20,6 +20,7 @@ from typing import runtime_checkable
 
 import dm_env
 import mujoco
+from mujoco.studio import batch_source
 from mujoco.studio import messages
 from mujoco.studio import plugin
 from mujoco.studio import sim
@@ -84,6 +85,122 @@ class SimBackend(Protocol):
     ...
 
 
+@runtime_checkable
+class WorldsBackend(Protocol):
+  """Optional extension of `SimBackend` for batched simulations.
+
+  A backend that also satisfies this protocol has the worlds of its batched
+  simulation streamed to the viewer (`mujoco.studio.batch`),
+  which draws them in one scene around the world mirrored into `(model,
+  data)`.
+  """
+
+  @property
+  def nworld(self) -> int:
+    """The number of worlds in the simulation."""
+    ...
+
+  @property
+  def world_id(self) -> int:
+    """The world mirrored into the viewer's `(model, data)`."""
+    ...
+
+  @property
+  def timestep(self) -> dm_env.TimeStep | None:
+    """The latest single-world timestep for `world_id`, or None before reset."""
+    ...
+
+  def set_world_id(self, world_id: int) -> None:
+    """Mirrors `world_id` from the next sync on."""
+    ...
+
+  def sync_worlds(
+      self, model: mujoco.MjModel, ids: np.ndarray
+  ) -> tuple[np.ndarray, int]:
+    """Returns state rows for worlds `ids` and their mjtState."""
+    ...
+
+  def world_model_fields(
+      self, model: mujoco.MjModel, ids: np.ndarray
+  ) -> dict[str, np.ndarray]:
+    """Returns the per-world model fields for worlds `ids`."""
+    ...
+
+  def has_world_reset(self, ids: np.ndarray) -> bool:
+    """Returns whether any of the worlds `ids` started an episode this step."""
+    ...
+
+
+# Steps between two BatchModelFieldsSnapshot checks: the fields only change on
+# resets, the viewer rebuilds nothing when they are unchanged, but copying them
+# off the device is not free.
+_WORLD_FIELDS_PERIOD = 30
+
+
+class _WorldsSource(batch_source.BatchSource):
+  """Adapts a `WorldsBackend` to `ViewerHandle.batch`."""
+
+  def __init__(self, backend: WorldsBackend) -> None:
+    self._backend = backend
+    self._has_active = True
+    self._steps_until_refresh = 0
+    self._last_ids: np.ndarray | None = None
+    self._cached_fields: dict[str, np.ndarray] = {}
+
+  @property
+  def nsim(self) -> int:
+    return self._backend.nworld
+
+  @property
+  def active_sim(self) -> int | None:
+    return self._backend.world_id if self._has_active else None
+
+  def mark_reset(self) -> None:
+    """Forces per-world model fields to be re-queried on the current step."""
+    self._steps_until_refresh = 0
+
+  def has_reset(self) -> bool:
+    """Whether a streamed world (all worlds before the first sync) reset."""
+    ids = (
+        self._last_ids
+        if self._last_ids is not None
+        else np.arange(self.nsim, dtype=np.int64)
+    )
+    return self._backend.has_world_reset(ids)
+
+  def set_active_sim(
+      self,
+      sim: int | None,  # pylint: disable=redefined-outer-name
+      model: mujoco.MjModel,
+      data: mujoco.MjData,
+  ) -> None:
+    del model, data
+    self.mark_reset()
+    if sim is None or sim < 0:
+      self._has_active = False
+      return
+    self._backend.set_world_id(sim)
+    self._has_active = True
+
+  def states(
+      self, model: mujoco.MjModel, ids: np.ndarray
+  ) -> tuple[np.ndarray, int]:
+    return self._backend.sync_worlds(model, ids)
+
+  def model_fields(
+      self, model: mujoco.MjModel, ids: np.ndarray
+  ) -> dict[str, np.ndarray]:
+    ids_changed = self._last_ids is None or not np.array_equal(
+        ids, self._last_ids
+    )
+    if self._steps_until_refresh <= 0 or ids_changed:
+      self._cached_fields = self._backend.world_model_fields(model, ids)
+      self._last_ids = ids.copy()
+      self._steps_until_refresh = _WORLD_FIELDS_PERIOD
+    self._steps_until_refresh -= 1
+    return self._cached_fields
+
+
 class SimPlugin(plugin.SimPlugin):
   """Simulation-side REAF plugin that steps a SimBackend on StepEvent.
 
@@ -115,6 +232,20 @@ class SimPlugin(plugin.SimPlugin):
     # after a model change (e.g. a file dropped onto the viewer).
     self._model: mujoco.MjModel | None = None
     self._restore_model = False
+    self._worlds_source: _WorldsSource | None = (
+        _WorldsSource(backend)
+        if isinstance(backend, WorldsBackend) and backend.nworld > 1
+        else None
+    )
+    self._world_id: int | None = (
+        backend.world_id if isinstance(backend, WorldsBackend) else None
+    )
+
+  @messages.handler
+  def on_sim_init(self, event: plugin.SimInitEvent) -> None:
+    """Registers the `WorldsBackend` adapter on the `ViewerHandle`."""
+    if self._worlds_source is not None:
+      event.handle.batch = self._worlds_source
 
   def _set_pause_state(self, pause_state: sim.PauseState) -> None:
     """Updates the pause state and notifies the viewer on change."""
@@ -201,19 +332,39 @@ class SimPlugin(plugin.SimPlugin):
   def on_step(self, event: messages.StepEvent) -> None:
     """Resets or steps the backend, then syncs it into the CPU mirror."""
     start_time = time.time()
+    # Refresh the cached timestep when the active world changes without
+    # emitting TimestepEvent (so paused UI counters and plots do not advance).
+    if (
+        isinstance(self._backend, WorldsBackend)
+        and self._backend.world_id != self._world_id
+    ):
+      self._world_id = self._backend.world_id
+      if self._timestep is not None:
+        self._timestep = self._backend.timestep
+
     ended = self._timestep is not None and self._timestep.last()
     new_timestep = None
+    did_reset = False
     if (
         self._reset_requested
         or self._timestep is None
         or (ended and self._auto_reset)
     ):
       new_timestep = self._backend.reset()
+      did_reset = True
       _module_logger.info('Environment reset.')
     elif not ended and (not self._paused or self._single_step):
       new_timestep = self._backend.step()
+      did_reset = new_timestep.first()
     self._reset_requested = False
     self._single_step = False
+
+    # Re-query per-world model fields on any reset (active or non-active world).
+    if self._worlds_source is not None and (
+        did_reset
+        or (new_timestep is not None and self._worlds_source.has_reset())
+    ):
+      self._worlds_source.mark_reset()
 
     # Leave event.data current so PostStepEvent observers see synced state.
     self._backend.sync_to_viewer(event.model, event.data)

@@ -86,10 +86,11 @@ def _pause_snapshot(
 
 
 class SimPluginTest(absltest.TestCase):
+  backend_factory = _FakeBackend
 
   def setUp(self):
     super().setUp()
-    self.backend = _FakeBackend()
+    self.backend = self.backend_factory()
     self.model = mujoco.MjModel.from_xml_string(_XML)
     self.data = mujoco.MjData(self.model)
     self._start()
@@ -275,6 +276,256 @@ class SimPluginTest(absltest.TestCase):
     self.assertIs(self.model, original)
     self.assertIs(self.handle.model, original)
     self.assertEqual(self.data.qpos.shape, (original.nq,))
+
+  def test_worlds_are_streamed_only_for_a_worlds_backend(self):
+    self._sync()
+    snapshots = self.viewer_endpoint.get_sim_snapshots()
+    self.assertEqual(
+        any(
+            isinstance(s, messages.StateSnapshot) and s.batch is not None
+            for s in snapshots
+        ),
+        isinstance(self.backend, sim_plugin.WorldsBackend),
+    )
+
+
+class _FakeWorldsBackend(_FakeBackend):
+  """A batched fake: world w holds qpos = w."""
+
+  nworld = 8
+
+  def __init__(self, episode_length: int = 3) -> None:
+    super().__init__(episode_length)
+    self._world_id = 0
+    self._last_timestep: dm_env.TimeStep | None = None
+    self.world_timesteps: dict[int, dm_env.TimeStep] = {}
+    self.fields_calls = 0
+    self.non_active_reset = False
+
+  def reset(self) -> dm_env.TimeStep:
+    self._last_timestep = super().reset()
+    self.world_timesteps.clear()
+    return self._last_timestep
+
+  def step(self) -> dm_env.TimeStep:
+    self._last_timestep = super().step()
+    return self._last_timestep
+
+  @property
+  def world_id(self) -> int:
+    return self._world_id
+
+  @property
+  def timestep(self) -> dm_env.TimeStep | None:
+    return self.world_timesteps.get(self._world_id, self._last_timestep)
+
+  def set_world_id(self, world_id: int) -> None:
+    self._world_id = world_id
+
+  def has_world_reset(self, ids: np.ndarray) -> bool:
+    del ids
+    return self.non_active_reset
+
+  def sync_worlds(
+      self, model: mujoco.MjModel, ids: np.ndarray
+  ) -> tuple[np.ndarray, int]:
+    idx = np.asarray(ids, dtype=np.int64)
+    sig = messages.BATCH_STATE_SIG
+    states = np.zeros((len(idx), mujoco.mj_stateSize(model, sig)))
+    states[:, 0] = idx
+    return states, sig
+
+  def world_model_fields(
+      self, model: mujoco.MjModel, ids: np.ndarray
+  ) -> dict[str, np.ndarray]:
+    self.fields_calls += 1
+    return {
+        'geom_rgba': np.full(
+            (len(ids), model.ngeom, 4), float(self.fields_calls), np.float32
+        )
+    }
+
+
+class SimPluginWorldsTest(SimPluginTest):
+  """SimPluginTest again with a WorldsBackend, plus the worlds stream."""
+
+  backend_factory = _FakeWorldsBackend
+  backend: _FakeWorldsBackend
+
+  def _worlds(
+      self,
+  ) -> tuple[
+      messages.BatchStates | None, messages.BatchModelFieldsSnapshot | None
+  ]:
+    batch_states = None
+    fields_snap = None
+    for s in self.viewer_endpoint.get_sim_snapshots():
+      if isinstance(s, messages.StateSnapshot):
+        batch_states = s.batch
+      elif isinstance(s, messages.BatchModelFieldsSnapshot):
+        fields_snap = s
+    return batch_states, fields_snap
+
+  def test_worlds_are_streamed_every_sync(self):
+    self._sync()
+    worlds_snapshot, fields_snapshot = self._worlds()
+    assert isinstance(worlds_snapshot, messages.BatchStates)
+    self.assertEqual(worlds_snapshot.nsim, 8)
+    self.assertEqual(worlds_snapshot.active_sim, 0)
+    self.assertEqual(worlds_snapshot.seq, 0)
+    self.assertEqual(worlds_snapshot.states.shape[0], 4)  # DEFAULT_NSIM of 8.
+    assert isinstance(fields_snapshot, messages.BatchModelFieldsSnapshot)
+    self.assertEqual(list(fields_snapshot.fields), ['geom_rgba'])
+    # The fields go out at a low rate, the poses every sync.
+    self._sync()
+    worlds_snapshot, fields_snapshot = self._worlds()
+    self.assertIsInstance(worlds_snapshot, messages.BatchStates)
+    self.assertIsNone(fields_snapshot)
+    self.assertEqual(self.backend.fields_calls, 1)
+
+  def test_world_select_switches_world_and_count(self):
+    self._sync()
+    self._worlds()
+    self.viewer_endpoint.send_to_sim(
+        messages.BatchSelectSnapshot(
+            active_sim=5, ids=np.array([3, 4, 5], dtype=np.int64), seq=7
+        )
+    )
+    self._sync()
+    worlds_snapshot, fields_snapshot = self._worlds()  # Fields resent.
+    assert isinstance(worlds_snapshot, messages.BatchStates)
+    assert isinstance(fields_snapshot, messages.BatchModelFieldsSnapshot)
+    self.assertEqual(self.backend.world_id, 5)
+    self.assertEqual(worlds_snapshot.active_sim, 5)
+    self.assertEqual(worlds_snapshot.seq, 7)
+    np.testing.assert_array_equal(worlds_snapshot.ids, [3, 4, 5])
+    self.assertEqual(worlds_snapshot.states.shape[0], 3)
+    np.testing.assert_array_equal(worlds_snapshot.states[:, 0], [3, 4, 5])
+    self.assertEqual(fields_snapshot.fields['geom_rgba'].shape[0], 3)
+    self._sync()
+    worlds_snapshot, fields_snapshot = self._worlds()
+    assert isinstance(worlds_snapshot, messages.BatchStates)
+    self.assertIsNone(fields_snapshot)
+    self.assertEqual(worlds_snapshot.seq, 7)
+
+  def test_world_model_fields_cleared_when_returning_empty(self):
+    self._sync()
+    self._worlds()
+    self.backend.world_model_fields = lambda model, ids: {}
+    self.viewer_endpoint.send_to_sim(
+        messages.BatchSelectSnapshot(
+            active_sim=0, ids=np.arange(4, dtype=np.int64)
+        )
+    )
+    self._sync()
+    _, fields_snapshot = self._worlds()
+    assert isinstance(fields_snapshot, messages.BatchModelFieldsSnapshot)
+    self.assertEqual(fields_snapshot.fields, {})
+    # Subsequent field ticks stay quiet while still empty.
+    self.viewer_endpoint.send_to_sim(
+        messages.BatchSelectSnapshot(
+            active_sim=0, ids=np.arange(4, dtype=np.int64)
+        )
+    )
+    self._sync()
+    worlds_snapshot, fields_snapshot = self._worlds()
+    self.assertIsInstance(worlds_snapshot, messages.BatchStates)
+    self.assertIsNone(fields_snapshot)
+
+  def test_world_model_fields_resent_immediately_on_resets(self):
+    self._sync()  # Initial reset (step 0 -> fields_calls = 1).
+    self._worlds()
+    self.assertEqual(self.backend.fields_calls, 1)
+
+    self._sync()  # MID step 1: mid-period, no fields resent.
+    worlds_snapshot, fields_snapshot = self._worlds()
+    self.assertIsInstance(worlds_snapshot, messages.BatchStates)
+    self.assertIsNone(fields_snapshot)
+    self.assertEqual(self.backend.fields_calls, 1)
+
+    # Manual ResetEvent mid-period immediately resends model fields.
+    self.viewer_endpoint.send_to_sim(messages.ResetEvent())
+    self._sync()
+    _, fields_snapshot = self._worlds()
+    self.assertIsInstance(fields_snapshot, messages.BatchModelFieldsSnapshot)
+    self.assertEqual(self.backend.fields_calls, 2)
+
+    # Non-active world reset during step() also resends model fields at once.
+    self.backend.non_active_reset = True
+    self._sync()
+    _, fields_snapshot = self._worlds()
+    self.assertIsInstance(fields_snapshot, messages.BatchModelFieldsSnapshot)
+    self.assertEqual(self.backend.fields_calls, 3)
+    self.backend.non_active_reset = False
+
+    # Episode termination followed by auto-reset resends model fields too.
+    self._sync()  # MID (step 2)
+    self._worlds()
+    self._sync()  # LAST (step 3)
+    self._worlds()
+    self.assertEqual(self.backend.fields_calls, 3)
+    self._sync()  # Auto-reset FIRST
+    _, fields_snapshot = self._worlds()
+    self.assertIsInstance(fields_snapshot, messages.BatchModelFieldsSnapshot)
+    self.assertEqual(self.backend.fields_calls, 4)
+
+  def test_switching_world_refreshes_timestep_without_emitting_event(self):
+    # Run world 0 until termination (episode_length=3 -> reset + 3 steps).
+    for _ in range(4):
+      self._sync()
+    self.assertEqual(self.backend.n_resets, 1)
+    self.assertEqual(self.backend.n_steps, 3)
+
+    # Mark world 1 as still running; pause and switch active world to 1.
+    self.backend.world_timesteps[1] = dm_env.transition(
+        reward=0.0, observation=None
+    )
+    self.viewer_endpoint.send_to_sim(
+        _pause_snapshot(sim.PauseState.NORMAL_PAUSED)
+    )
+    self.viewer_endpoint.send_to_sim(
+        messages.BatchSelectSnapshot(
+            active_sim=1, ids=np.arange(4, dtype=np.int64), seq=1
+        )
+    )
+    # Refreshing the cached timestep while paused must not emit TimestepEvent.
+    self.assertEmpty(self._sync())
+    self.assertEqual(self.backend.world_id, 1)
+
+    # Unpausing steps world 1 rather than resetting all worlds via auto_reset.
+    self.viewer_endpoint.send_to_sim(_pause_snapshot(sim.PauseState.UNPAUSED))
+    self._sync()
+    self.assertEqual(self.backend.n_resets, 1)
+    self.assertEqual(self.backend.n_steps, 4)
+
+    # With auto_reset=False, switching onto a terminated world stops stepping
+    # and switching back to a running world resumes stepping once unpaused.
+    self.backend = _FakeWorldsBackend(episode_length=10)
+    self._start(auto_reset=False)
+    self._sync()  # Initial reset (FIRST).
+    self._sync()  # Step 1 (MID).
+    self.backend.world_timesteps[2] = dm_env.termination(
+        reward=0.0, observation=None
+    )
+    self.viewer_endpoint.send_to_sim(
+        messages.BatchSelectSnapshot(
+            active_sim=2, ids=np.arange(4, dtype=np.int64), seq=1
+        )
+    )
+    self.assertEmpty(self._sync())
+    self.assertEqual(self.backend.n_steps, 1)
+
+    self.backend.world_timesteps[1] = dm_env.transition(
+        reward=0.0, observation=None
+    )
+    self.viewer_endpoint.send_to_sim(
+        messages.BatchSelectSnapshot(
+            active_sim=1, ids=np.arange(4, dtype=np.int64), seq=2
+        )
+    )
+    self.viewer_endpoint.send_to_sim(_pause_snapshot(sim.PauseState.UNPAUSED))
+    self.assertLen(self._sync(), 1)
+    self.assertEqual(self.backend.n_steps, 2)
 
 
 if __name__ == '__main__':
