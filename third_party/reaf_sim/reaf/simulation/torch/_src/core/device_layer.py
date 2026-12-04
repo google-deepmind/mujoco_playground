@@ -32,7 +32,6 @@ from reaf.simulation.torch._src.core import simulator as simulator_module
 from reaf.simulation.torch._src.core import substep_commands_processor as substeps_cmd_module
 from reaf.simulation.torch._src.core import substep_measurements_processor as substep_meas_module
 import torch
-import tree
 
 _DEVICE_MEASUREMENT_METHODS = (
     "on_substep",
@@ -185,7 +184,7 @@ class DeviceLayer:
         )
       for key in consumed_keys:
         del measurements_spec[key]
-      updated_spec = tree.map_structure(
+      updated_spec = gdmr_types.tree_map(
           lambda spec: spec.replace(shape=(self._nworld,) + spec.shape),
           processor.produced_substep_measurements_spec(),
       )
@@ -202,7 +201,7 @@ class DeviceLayer:
     commands_spec = {}
     for dev in self._devices:
       original_spec = dev.substep_commands_spec()
-      updated_spec = tree.map_structure(
+      updated_spec = gdmr_types.tree_map(
           lambda spec: spec.replace(shape=(self._nworld,) + spec.shape),
           original_spec,
       )
@@ -217,7 +216,7 @@ class DeviceLayer:
         )
       for key in produced_keys:
         del commands_spec[key]
-      updated_spec = tree.map_structure(
+      updated_spec = gdmr_types.tree_map(
           lambda spec: spec.replace(shape=(self._nworld,) + spec.shape),
           processor.consumed_substep_commands_spec(),
       )

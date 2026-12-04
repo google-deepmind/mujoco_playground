@@ -35,7 +35,6 @@ from reaf.simulation.torch.viewer._src import sim_backend
 from reaf.simulation.viewer import sim_plugin
 from reaf.simulation.viewer import viewer_plugin
 import torch
-import tree
 
 _module_logger = logging.getLogger(__name__)
 
@@ -44,7 +43,7 @@ class _ZeroActionPolicy(gdmr_policy.Policy[gdmr_types.PolicyDataType]):
   """An agent that always returns a zero action."""
 
   def __init__(self, action_spec, xpu_device: str = 'cuda:0'):
-    self._action = tree.map_structure(
+    self._action = gdmr_types.tree_map(
         lambda a: torch.zeros(
             a.shape,
             dtype=types.NUMPY_TO_TORCH_DTYPE[a.dtype],

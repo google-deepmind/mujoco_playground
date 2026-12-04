@@ -21,10 +21,10 @@ ZeroRewardProvider in favor of the FunctionalRewardProvider.
 from collections.abc import Mapping
 
 from dm_env import specs
+from gdm_robotics.interfaces import types as gdmr_types
 import numpy as np
 from reaf.simulation.torch._src.core import reward_provider
 import torch
-import tree
 
 
 class ZeroRewardProvider(reward_provider.RewardProvider):
@@ -50,7 +50,7 @@ class ZeroRewardProvider(reward_provider.RewardProvider):
     """Returns a zero reward."""
     return self._reward
 
-  def reward_spec(self) -> tree.Structure[specs.Array]:  # pyrefly: ignore[invalid-type-var]
+  def reward_spec(self) -> gdmr_types.PyTree[specs.Array]:  # pyrefly: ignore[invalid-type-var]
     """Returns the spec for a constant zero reward."""
     return specs.Array(shape=(1,), dtype=np.float32)
 

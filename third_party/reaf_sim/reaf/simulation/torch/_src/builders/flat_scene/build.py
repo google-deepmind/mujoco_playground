@@ -20,6 +20,7 @@ import copy
 import inspect
 from typing import Any
 
+from gdm_robotics.interfaces import types as gdmr_types
 import mujoco
 from reaf.simulation.torch._src.builders import config as builders_config
 from reaf.simulation.torch._src.builders.flat_scene import config
@@ -37,7 +38,6 @@ from reaf.simulation.torch._src.core import simulator as simulator_module
 from reaf.simulation.torch._src.core import task_layer as task_layer_module
 from reaf.simulation.torch._src.core import types
 import torch
-import tree
 
 _TIME_NAME = "time"
 
@@ -89,7 +89,7 @@ def _move_tensors_to_device(
     params: dict[str, Any], device: str
 ) -> dict[str, Any]:
   """Recursively move torch tensors in params dict to device."""
-  return tree.map_structure(
+  return gdmr_types.tree_map(
       lambda v: v.to(device) if isinstance(v, torch.Tensor) else v, params
   )
 
@@ -106,12 +106,12 @@ def _wrap_method_for_float32(obj, method_name: str, cast_output: bool = False):
   original = getattr(obj, method_name)
 
   if cast_output:
-    wrapped = lambda features: tree.map_structure(
+    wrapped = lambda features: gdmr_types.tree_map(
         _to_float32, original(features)
     )
   else:
     wrapped = lambda features: original(
-        tree.map_structure(_to_float32, features)
+        gdmr_types.tree_map(_to_float32, features)
     )
 
   setattr(obj, method_name, wrapped)

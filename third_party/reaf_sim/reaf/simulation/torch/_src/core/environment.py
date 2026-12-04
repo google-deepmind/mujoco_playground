@@ -26,6 +26,7 @@ from dm_env import specs
 from gdm_robotics.interfaces import environment as gdmr_env
 from gdm_robotics.interfaces import types as gdmr_types
 import numpy as np
+import optree
 from reaf.core import action_space_adapter as reaf_action_space_adapter
 from reaf.core import environment as core_environment
 from reaf.core import logger as reaf_logger
@@ -39,7 +40,6 @@ from reaf.simulation.torch._src.core import reward_provider
 from reaf.simulation.torch._src.core import task_layer as task_layer_module
 from reaf.simulation.torch._src.core import types
 import torch
-import tree
 
 
 class EnvironmentReset(abc.ABC, Generic[gdmr_env.ResetOptions]):
@@ -284,11 +284,11 @@ class Environment(core_environment.Environment):
     read_only_zeros_like_spec_p = functools.partial(
         _read_only_zeros_like_spec, xpu_device=self._xpu_device
     )
-    self._zero_reward, self._zero_discount = tree.map_structure(
+    self._zero_reward, self._zero_discount = gdmr_types.tree_map(
         read_only_zeros_like_spec_p,
         (self._timestep_spec.reward, self._timestep_spec.discount),
     )
-    zero_observations = tree.map_structure(
+    zero_observations = gdmr_types.tree_map(
         read_only_zeros_like_spec_p,
         self._timestep_spec.observation,
     )
@@ -346,7 +346,7 @@ class Environment(core_environment.Environment):
 
   def _restart(  # pyrefly: ignore[bad-override]
       self,
-      observation: tree.Structure[torch.Tensor],  # pyrefly: ignore[invalid-type-var]
+      observation: gdmr_types.PyTree[torch.Tensor],  # pyrefly: ignore[invalid-type-var]
       env_mask: torch.Tensor,
   ) -> dm_env.TimeStep:
     """Resets the TimeStep `step_type`, `reward` and `discount`."""
@@ -356,7 +356,7 @@ class Environment(core_environment.Environment):
             dm_env.StepType.FIRST,
             self._last_timestep.step_type,
         ),
-        reward=tree.map_structure(
+        reward=gdmr_types.tree_map(
             lambda z, r: torch.where(env_mask, z, r),
             self._zero_reward,
             self._last_timestep.reward,
@@ -630,7 +630,7 @@ class Environment(core_environment.Environment):
   def _termination(  # pyrefly: ignore[bad-override]
       self,
       reward: reward_provider.RewardValue,
-      observation: tree.Structure[torch.Tensor],  # pyrefly: ignore[invalid-type-var]
+      observation: gdmr_types.PyTree[torch.Tensor],  # pyrefly: ignore[invalid-type-var]
   ) -> dm_env.TimeStep:
     """Returns a `TimeStep` with `step_type` set to `StepType.LAST`."""
     return dm_env.TimeStep(
@@ -660,7 +660,7 @@ class Environment(core_environment.Environment):
               return np.clip(a, s.minimum, s.maximum)
             return a
 
-          action = tree.map_structure(
+          action = gdmr_types.tree_map(
               clip_to_spec,
               action,
               self._action_space_adapter.action_spec(),
@@ -683,12 +683,13 @@ class Environment(core_environment.Environment):
           return dtype_ok and shape_ok and minimum_ok and maximum_ok
 
         if not all(
-            tree.flatten(
-                tree.map_structure(
+            optree.tree_leaves(
+                gdmr_types.tree_map(  # pyrefly: ignore[bad-argument-type]
                     _validate_without_raising,
                     action,
                     self._action_space_adapter.action_spec(),
-                )
+                ),
+                none_is_leaf=True,
             )
         ):
           logging.warning(
@@ -697,7 +698,7 @@ class Environment(core_environment.Environment):
               self._action_space_adapter.action_spec(),
           )
       case core_environment.ActionSpecEnforcementOption.RAISE_ERROR:
-        action = tree.map_structure(
+        action = gdmr_types.tree_map(
             lambda a, spec: spec.validate(a), action, self.action_spec()
         )
       case _:
@@ -739,4 +740,4 @@ def _batch_spec(spec: specs.Array, nworld: int) -> specs.Array:
 
 def _batch_spec_tree(spec_tree, nworld: int):
   """Prepends batch dimension to all specs in a tree structure."""
-  return tree.map_structure(lambda s: _batch_spec(s, nworld), spec_tree)
+  return gdmr_types.tree_map(lambda s: _batch_spec(s, nworld), spec_tree)

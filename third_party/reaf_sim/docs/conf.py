@@ -32,10 +32,10 @@ autodoc_mock_imports = [
     "mujoco",
     "mujoco_warp",
     "numpy",
+    "optree",
     "reaf.core",
     "reaf.simulation.viewer",
     "torch",
-    "tree",
     "warp",
 ]
 

@@ -34,7 +34,6 @@ from reaf.simulation.torch import torch_wrapper
 from reaf.simulation.torch import types
 from reaf.simulation.viewer import sim_plugin
 import torch
-import tree
 
 
 @functools.cache
@@ -68,7 +67,7 @@ class TorchSimBackend(Generic[gdmr_types.PolicyDataType]):
 
   def reward_spec(self) -> Any:
     """Returns the single-world reward spec for self._world_id."""
-    return tree.map_structure(
+    return gdmr_types.tree_map(
         lambda s: dm_env.specs.Array(
             shape=s.shape[1:], dtype=s.dtype, name=s.name
         ),
@@ -98,17 +97,17 @@ class TorchSimBackend(Generic[gdmr_types.PolicyDataType]):
     reward = (
         None
         if batch_timestep.reward is None
-        else tree.map_structure(to_world, batch_timestep.reward)
+        else gdmr_types.tree_map(to_world, batch_timestep.reward)
     )
     discount = (
         None
         if batch_timestep.discount is None
-        else tree.map_structure(to_world, batch_timestep.discount)
+        else gdmr_types.tree_map(to_world, batch_timestep.discount)
     )
     observation = (
         None
         if batch_timestep.observation is None
-        else tree.map_structure(to_world_obs, batch_timestep.observation)
+        else gdmr_types.tree_map(to_world_obs, batch_timestep.observation)
     )
     return dm_env.TimeStep(
         step_type=dm_env.StepType(

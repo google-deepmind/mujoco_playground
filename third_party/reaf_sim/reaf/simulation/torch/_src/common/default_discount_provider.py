@@ -28,7 +28,6 @@ import numpy as np
 from reaf.simulation.torch._src.core import discount_provider
 from reaf.simulation.torch._src.core import termination_checker
 import torch
-import tree
 
 
 # TODO(reaf): add test.
