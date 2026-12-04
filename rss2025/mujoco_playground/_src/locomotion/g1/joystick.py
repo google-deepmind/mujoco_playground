@@ -644,6 +644,11 @@ class Joystick(g1_base.G1Env):
   def _cost_joint_deviation_hip(
       self, qpos: jax.Array, cmd: jax.Array
   ) -> jax.Array:
+    # Known bug (https://github.com/google-deepmind/mujoco_playground/pull/398):
+    # `self._hip_indices` has shape (4, 1), so `jp.abs(error) * weight`
+    # broadcasts to (4, 4), making the penalty 4x larger (2x for lateral
+    # commands, without zeroing hip roll). Left unchanged because `rss2025/` is
+    # frozen and reward weights are not being re-tuned.
     error = qpos[self._hip_indices] - self._default_pose[self._hip_indices]
     # Allow roll deviation when lateral velocity is high.
     weight = jp.where(
