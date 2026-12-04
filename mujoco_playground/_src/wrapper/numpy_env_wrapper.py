@@ -16,10 +16,10 @@
 from typing import Any
 
 import dm_env
+from gdm_robotics.interfaces import types as gdmr_types
 from mujoco_playground._src.wrapper import wrapper
 import numpy as np
 import torch
-import tree
 
 
 class NumpyEnvWrapper(wrapper.Wrapper):
@@ -30,7 +30,7 @@ class NumpyEnvWrapper(wrapper.Wrapper):
 
   def step(self, action: Any) -> dm_env.TimeStep:
     device = getattr(self._env, "device", None)
-    action = tree.map_structure(lambda x: _to_torch_leaf(x, device), action)
+    action = gdmr_types.tree_map(lambda x: _to_torch_leaf(x, device), action)
     return _to_numpy_timestep(self._env.step(action))
 
 
@@ -51,16 +51,16 @@ def _to_torch_leaf(x: Any, device: str | None = None) -> Any:
 def _to_numpy_timestep(timestep: dm_env.TimeStep) -> dm_env.TimeStep:
   """Converts all tensor components in TimeStep to NumPy arrays."""
   reward = (
-      tree.map_structure(_to_numpy_leaf, timestep.reward)
+      gdmr_types.tree_map(_to_numpy_leaf, timestep.reward)
       if timestep.reward is not None
       else None
   )
   discount = (
-      tree.map_structure(_to_numpy_leaf, timestep.discount)
+      gdmr_types.tree_map(_to_numpy_leaf, timestep.discount)
       if timestep.discount is not None
       else None
   )
-  observation = tree.map_structure(_to_numpy_leaf, timestep.observation)
+  observation = gdmr_types.tree_map(_to_numpy_leaf, timestep.observation)
 
   return timestep._replace(
       reward=reward, discount=discount, observation=observation

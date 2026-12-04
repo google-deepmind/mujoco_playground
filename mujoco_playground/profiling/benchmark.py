@@ -14,14 +14,18 @@
 """benchmark.py: runs MuJoCo Playground RL training benchmarks on a single GPU.
 
 Usage:
-  uv run --extra rl python -m profiling.benchmark [flags]
+  uv run --extra rl python -m mujoco_playground.profiling.benchmark [flags]
 
 Examples:
-  uv run --extra rl python -m profiling.benchmark -f CartpoleBalance
-  uv run --extra rl python -m profiling.benchmark -f CartpoleBalance
+  uv run --extra rl python -m mujoco_playground.profiling.benchmark -f
+  CartpoleBalance
+  uv run --extra rl python -m mujoco_playground.profiling.benchmark -f
+  CartpoleBalance
   --device=cpu
-  uv run --extra rl python -m profiling.benchmark -f SO101PickCube
-  uv run --extra rl python -m profiling.benchmark --timeout_sec 600
+  uv run --extra rl python -m mujoco_playground.profiling.benchmark -f
+  SO101PickCube
+  uv run --extra rl python -m mujoco_playground.profiling.benchmark
+  --timeout_sec 600
 """
 
 import json
@@ -29,7 +33,7 @@ import logging
 
 from absl import app
 from absl import flags
-import profiling  # isort: skip_file
+from mujoco_playground import profiling
 from mujoco_playground._src import benchmark
 
 logger = logging.getLogger(__name__)

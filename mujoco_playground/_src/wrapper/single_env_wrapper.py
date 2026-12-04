@@ -18,9 +18,9 @@ from typing import Any
 
 import dm_env
 from dm_env import specs
+from gdm_robotics.interfaces import types as gdmr_types
 from mujoco_playground._src.wrapper import wrapper
 import numpy as np
-import tree
 
 
 class SingleEnvWrapper(wrapper.Wrapper):
@@ -38,7 +38,7 @@ class SingleEnvWrapper(wrapper.Wrapper):
           else np.expand_dims(x, axis=0)
       )
 
-    batched_action = tree.map_structure(add_batch_dim, action)
+    batched_action = gdmr_types.tree_map(add_batch_dim, action)
     return _squeeze_timestep(self._env.step(batched_action))
 
   def timestep_spec(self) -> Any:
@@ -66,16 +66,16 @@ def _squeeze_timestep(timestep: dm_env.TimeStep) -> dm_env.TimeStep:
     return x
 
   reward = (
-      tree.map_structure(squeeze_leaf, timestep.reward)
+      gdmr_types.tree_map(squeeze_leaf, timestep.reward)
       if timestep.reward is not None
       else None
   )
   discount = (
-      tree.map_structure(squeeze_leaf, timestep.discount)
+      gdmr_types.tree_map(squeeze_leaf, timestep.discount)
       if timestep.discount is not None
       else None
   )
-  observation = tree.map_structure(squeeze_leaf, timestep.observation)
+  observation = gdmr_types.tree_map(squeeze_leaf, timestep.observation)
 
   return timestep._replace(
       reward=reward, discount=discount, observation=observation
@@ -110,4 +110,4 @@ def _squeeze_spec_leaf(s: Any) -> Any:
 
 def _squeeze_spec(s: Any) -> Any:
   """Squeezes leading batch dimensions across a nested spec structure."""
-  return tree.map_structure(_squeeze_spec_leaf, s)
+  return gdmr_types.tree_map(_squeeze_spec_leaf, s)

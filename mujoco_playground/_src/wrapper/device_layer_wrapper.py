@@ -20,7 +20,7 @@ from typing import Protocol
 
 from dm_env import specs
 import numpy as np
-from reaf.simulation.torch import clock
+from reaf.simulation.torch import clock as torch_clock
 from reaf.simulation.torch import protocols
 import torch
 
@@ -210,7 +210,7 @@ class TorchDeviceLayerWrapper(DeviceLayerWrapper, protocols.TorchDeviceLayer):
     return self._control_timestep
 
   @property
-  def clock(self) -> clock.Clock | None:
+  def clock(self) -> torch_clock.Clock | None:
     return self._sim.clock if self._sim is not None else None
 
   def measurements_spec(self) -> Mapping[str, specs.Array]:

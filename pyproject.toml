@@ -2,7 +2,7 @@
 name = "playground"
 version = "1.1.0"
 description = "Playground of robotics real and sim tasks."
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.12,<3.16"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -14,15 +14,15 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering",
 ]
 
 dependencies = [
-    "reaf>=1.1.2",
+    "reaf>=2.0.0",
     "reaf-sim>=1.1.0",
     "mujoco_warp>=4.0.0",
-    "gdm_robotics",
+    "gdm_robotics>=1.1.0",
     "absl-py",
     "torch>=2.7.0,<2.16",
     "mujoco[sysid]>=4.0.0",
@@ -122,12 +122,13 @@ packages = ["mujoco_playground"]
 conflicts = [
   [{group = "cu12"}, {group = "cpu"}],
 ]
-# i2rt pins ruckig==0.15.3 (sdist-only, broken under scikit-build-core >= 0.10)
-# and numpy==2.2.6 (no Python 3.14 wheels; conflicts with dm-tree>=0.1.10);
-# override both so pre-built wheels are used across Python 3.12–3.14.
+# i2rt pins ruckig==0.15.3 (sdist-only, broken under scikit-build-core >= 0.10),
+# numpy==2.2.6 (no Python 3.14+ wheels), and dm-env==1.6 (pulls dm-tree, no
+# Python 3.15 wheels); override all three across Python 3.12–3.15.
 override-dependencies = [
   "ruckig>=0.15.3",
   "numpy>=2.2.6",
+  "dm-env>=2.0",
 ]
 
 [[tool.uv.index]]
@@ -170,7 +171,7 @@ torch = [
 force_single_line = true
 force_sort_within_sections = true
 order_by_type = false
-known_third_party = ["mujoco_playground", "profiling", "reaf"]
+known_third_party = ["mujoco_playground", "reaf"]
 line_length = 200
 skip = ["mujoco_menagerie", "third_party", "rss2025", ".venv", ".venv-no-extras"]
 skip_glob = ["**/*.ipynb", "**/.venv*/**"]
@@ -195,7 +196,6 @@ check-unannotated-defs = true
 infer-return-types = "never"
 project-includes = [
     "mujoco_playground",
-    "profiling",
     "third_party/reaf_sim/reaf",
 ]
 project-excludes = [

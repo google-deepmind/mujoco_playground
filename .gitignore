@@ -10,7 +10,7 @@ MUJOCO_LOG.TXT
 MUJOCO_LOG.txt
 
 # Profiling logs and generated nightly data
-profiling/nightly/
+mujoco_playground/profiling/nightly/
 /tmp/playground_benchmark_logs/
 
 # Documentation

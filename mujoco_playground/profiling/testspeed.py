@@ -18,9 +18,11 @@ Measures raw physics simulation SPS (using mujoco_warp methodology), full
 environment stepping SPS, and framework overhead percentage.
 
 Usage:
-  uv run python -m profiling.testspeed --env=CartpoleBalance
-  uv run python -m profiling.testspeed --env=CartpoleBalance --device=cpu
-  uv run python -m profiling.testspeed --env=SO101PickCube --num_envs=4096
+  uv run python -m mujoco_playground.profiling.testspeed --env=CartpoleBalance
+  uv run python -m mujoco_playground.profiling.testspeed --env=CartpoleBalance
+  --device=cpu
+  uv run python -m mujoco_playground.profiling.testspeed --env=SO101PickCube
+  --num_envs=4096
 """
 
 import json
