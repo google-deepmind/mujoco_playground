@@ -1,4 +1,5 @@
-# Builds and stages reaf-sim distributions to PyPI via OSS Exit Gate.
+# This workflows will upload a Python Package using Twine when a release is created
+# For more information see: https://help.github.com/en/actions/language-and-framework-guides/using-python-with-github-actions#publishing-to-package-registries
 
 name: pypi
 
@@ -7,18 +8,12 @@ on:
     tags: "v*"
   workflow_dispatch:
 
-permissions: {}
-
-concurrency:
-  group: pypi-publish-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
       contents: write # Needed to create releases
-      id-token: write # Needed for GCP WIF / OSS Exit Gate
+      id-token: write # Needed for PyPI Trusted Publishing
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -40,37 +35,7 @@ jobs:
               --title "${TAG_NAME}" \
               --notes "See the [changelog](https://reaf-sim.readthedocs.io/en/${TAG_NAME}/changelog.html)."
 
-      - name: Build distributions
-        run: uv build
-      - name: Authenticate to Google Cloud (OSS Exit Gate)
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: 'projects/305452601764/locations/global/workloadIdentityPools/builders/providers/github'
-      - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-      - name: Publish via OSS Exit Gate
-        shell: bash
-        env:
-          RUN_ID: ${{ github.run_id }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
+      - name: Build and publish
         run: |
-          set -euo pipefail
-          MANIFEST_PATH="${RUNNER_TEMP}/manifest.json"
-          trap 'rm -f "${MANIFEST_PATH}"' EXIT
-          PKG_VER="$(uv version --short)"
-          if ! DELETE_ERR="$(gcloud artifacts versions delete "${PKG_VER}" --package=reaf-sim \
-            --project=oss-exit-gate-prod --location=us --repository=reaf-sim--pypi --quiet 2>&1)"; then
-            if ! grep -Eqi "NOT_FOUND|not.found|404" <<< "${DELETE_ERR}"; then
-              echo "${DELETE_ERR}" >&2
-              exit 1
-            fi
-          fi
-          UV_PUBLISH_PASSWORD="$(gcloud auth print-access-token)"
-          echo "::add-mask::${UV_PUBLISH_PASSWORD}"
-          UV_PUBLISH_USERNAME=oauth2accesstoken UV_PUBLISH_PASSWORD="${UV_PUBLISH_PASSWORD}" \
-            uv publish --publish-url "https://us-python.pkg.dev/oss-exit-gate-prod/reaf-sim--pypi/" dist/*
-          jq -n --arg v "${PKG_VER}" \
-            '{publish_all: false, publishing_groups: [{packages: [{name: "reaf-sim", version: $v}]}]}' \
-            > "${MANIFEST_PATH}"
-          gcloud storage cp --if-generation-match=0 "${MANIFEST_PATH}" \
-            "gs://oss-exit-gate-prod-projects-bucket/reaf-sim/pypi/manifests/manifest-${PKG_VER}-${RUN_ID}-${RUN_ATTEMPT}.json"
+          uv build
+          uv publish --check-url https://pypi.org/simple/
