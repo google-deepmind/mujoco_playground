@@ -20,7 +20,7 @@ from mujoco_playground.tasks.manipulation.pick_cube import mdp
 from mujoco_playground.tasks.manipulation.pick_cube import task as pick_task
 from mujoco_playground.tasks.manipulation.pick_cube.trossen_wxai import mdp as trossen_mdp
 import numpy as np
-from reaf.simulation import torch as device
+from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import flat_scene as config
 from reaf.simulation.torch import noise
 from reaf.simulation.torch import processors
@@ -39,13 +39,13 @@ def right_arm_pick_cube_env() -> config.Environment:
 
   # Split robot_state into arm and gripper
   cfg.device_layer.devices["arm_state"] = config.Component(
-      device.ArticulatedDevice,
+      reaf_sim.ArticulatedDevice,
       home_qpos=trossen_constant.PICKUP_QPOS[:6],
       measurements=["home_qpos", "joint_pos", "joint_vel", "joint_range"],
       joint_names=trossen_constant.RIGHT_ARM_JOINTS[:6],
   )
   cfg.device_layer.devices["gripper_state"] = config.Component(
-      device.ArticulatedDevice,
+      reaf_sim.ArticulatedDevice,
       home_qpos=trossen_constant.PICKUP_QPOS[6:],
       measurements=["home_qpos", "joint_pos", "joint_vel", "joint_range"],
       joint_names=[
@@ -56,14 +56,14 @@ def right_arm_pick_cube_env() -> config.Environment:
 
   # Update robot actuator
   cfg.device_layer.devices["robot"] = config.Component(
-      device.ActuatorDevice,
+      reaf_sim.ActuatorDevice,
       targets=trossen_constant.RIGHT_ARM_JOINTS,
       home_ctrl=trossen_constant.PICKUP_CTRL,
   )
 
   # Update ee site
   cfg.device_layer.devices["ee"] = config.Component(
-      device.SiteDevice,
+      reaf_sim.SiteDevice,
       site_name="right/ee_gripper_link",
   )
 
@@ -262,7 +262,7 @@ def right_arm_pick_cube_pixels_env() -> config.Environment:
   cfg = right_arm_pick_cube_env()
 
   cfg.device_layer.devices["camera"] = config.Component(
-      device.CameraDevice,
+      reaf_sim.CameraDevice,
       cam_name=["right/wrist_cam"],
       cam_resolution=[(32, 32)],
       render_rate_hz=1.0 / cfg.sim.control_timestep,

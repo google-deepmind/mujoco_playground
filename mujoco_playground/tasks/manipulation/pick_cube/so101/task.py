@@ -24,7 +24,7 @@ from mujoco_playground.robots.so101.sim import constant as sim_constant
 from mujoco_playground.robots.so101.sim import scene as so101_scene
 from mujoco_playground.tasks.manipulation.pick_cube import mdp
 from mujoco_playground.tasks.manipulation.pick_cube import task as pick_task
-from reaf.simulation import torch as sim_device
+from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import flat_scene as config
 from reaf.simulation.torch import model_randomization
 from reaf.simulation.torch import noise
@@ -55,7 +55,7 @@ def _configure_so101_robot(cfg: config.Environment) -> None:
       f"{sim_constant.ATTACHMENT_PREFIX}{j}" for j in real_constant.JOINTS
   ]
   cfg.device_layer.devices["robot_state"] = config.Component(
-      sim_device.ArticulatedDevice,
+      reaf_sim.ArticulatedDevice,
       joint_names=robot_joints,
       home_qpos=list(real_constant.HOVER_POSE_OPEN_GRIPPER),
       measurements=[
@@ -67,13 +67,13 @@ def _configure_so101_robot(cfg: config.Environment) -> None:
   ).attach(so101_scene.so101, prefix=sim_constant.ATTACHMENT_PREFIX)
 
   cfg.device_layer.devices["robot"] = config.Component(
-      sim_device.ActuatorDevice,
+      reaf_sim.ActuatorDevice,
       targets=robot_joints,
       home_ctrl=list(real_constant.HOVER_POSE_OPEN_GRIPPER),
   )
 
   cfg.device_layer.devices["ee"] = config.Component(
-      sim_device.SiteDevice,
+      reaf_sim.SiteDevice,
       name="ee",
       site_name=sim_constant.EE_SITE,
   )
@@ -377,7 +377,7 @@ def so101_pick_cube_pixels_env(
     scene_option = mujoco.MjvOption()
     scene_option.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 1
     cfg.device_layer.devices["camera"] = config.Component(
-        sim_device.MujocoCameraDevice,
+        reaf_sim.MujocoCameraDevice,
         camera_name=cam_fullname,
         width=64,
         height=64,
@@ -388,7 +388,7 @@ def so101_pick_cube_pixels_env(
     )
   else:
     cfg.device_layer.devices["camera"] = config.Component(
-        sim_device.CameraDevice,
+        reaf_sim.CameraDevice,
         cam_name=[cam_fullname],
         cam_resolution=[(64, 64)],
         render_rate_hz=render_rate_hz,

@@ -21,7 +21,7 @@ from typing import Any
 from dm_env import specs
 import mujoco
 from mujoco_playground import asset
-from reaf.simulation import torch as device
+from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import simulator as simulator_module
 from reaf.simulation.torch import substep_commands_processor
 import torch
@@ -30,7 +30,7 @@ import torch
 GHOST_PREFIX = "ghost/"
 
 
-class GhostDevice(device.ArticulatedDevice):
+class GhostDevice(reaf_sim.ArticulatedDevice):
   """Visual ghost robot entity for trajectory visual cues.
 
   Spawns a semi-transparent ghost robot body configured with no collisions

@@ -20,7 +20,7 @@ from mujoco_playground.tasks.whole_body.tracking import ghost
 from mujoco_playground.tasks.whole_body.tracking import mdp
 from mujoco_playground.tasks.whole_body.tracking import motion_command
 from mujoco_playground.tasks.whole_body.tracking import reset
-from reaf.simulation import torch as device
+from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import action_history
 from reaf.simulation.torch import flat_scene as config
 from reaf.simulation.torch import model_randomization
@@ -142,7 +142,7 @@ def g1_env(
 
   devices: dict[str, config.Component] = {
       "robot": config.Component(
-          device.ActuatorDevice,
+          reaf_sim.ActuatorDevice,
           targets=list(g1_device.JOINT_NAMES),
           measurements=["joint_pos", "joint_vel"],
       ),
@@ -154,7 +154,7 @@ def g1_env(
       ),
       "self_collision": (
           config.Component(
-              device.ContactSensorDevice,
+              reaf_sim.ContactSensorDevice,
               fields=("found", "force"),
               history_length=_DECIMATION,
           ).configure_spec(

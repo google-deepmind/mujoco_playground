@@ -28,7 +28,7 @@ import mujoco
 from mujoco_playground.robots.so101.real import constant
 from mujoco_playground.robots.so101.sim import constant as sim_constant
 import numpy as np
-from reaf.simulation import torch as device
+from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import device as device_base
 from reaf.simulation.torch import flat_scene as config
 from reaf.simulation.torch import simulator as simulator_module
@@ -177,7 +177,7 @@ def follower_device_config(
       SO101Follower,
   )
   cfg.device_layer.devices["wrist_camera"] = config.Component(
-      device.MujocoCameraDevice,
+      reaf_sim.MujocoCameraDevice,
       camera_name=sim_constant.WRIST_CAM_FULLNAME,
       width=constant.CAMERA_WIDTH,
       height=constant.CAMERA_HEIGHT,

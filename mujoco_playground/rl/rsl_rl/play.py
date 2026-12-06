@@ -29,7 +29,7 @@ from mujoco_playground._src.rl import env_registry
 from mujoco_playground._src.rl.rsl_rl import checkpoint
 from mujoco_playground._src.rl.rsl_rl import vecenv_wrapper
 from mujoco_playground._src.rl.rsl_rl.viewer.plugins import policy as policy_plugin
-from reaf.simulation import torch as reaf_torch
+from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import viewer
 from rsl_rl import runners as rls_rl_runners
 import tensordict
@@ -158,7 +158,7 @@ def main(argv, device: str | int | None = None):
 
   reaf_env = env.unwrapped
   # Re-enable auto-reset, which RslRlVecEnvWrapper disables.
-  reaf_env.auto_reset_mode = reaf_torch.AutoResetMode.SYNC
+  reaf_env.auto_reset_mode = reaf_sim.AutoResetMode.SYNC
 
   policy = None
   load_checkpoint_fn = None

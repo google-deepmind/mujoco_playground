@@ -17,7 +17,7 @@
 from typing import Mapping
 
 from mujoco_playground.tasks.dm_control_suite import cartpole
-from reaf.simulation import torch as device
+from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import flat_scene as config
 from reaf.simulation.torch import resetter
 import torch
@@ -101,7 +101,7 @@ def cartpole_balance_vision_env() -> config.Environment:
   cfg.episode_length_secs = 5.0
 
   cfg.device_layer.devices["camera"] = config.Component(
-      device.CameraDevice,
+      reaf_sim.CameraDevice,
       cam_name="fixed",
       cam_resolution=(64, 64),
       render_rate_hz=1.0 / cfg.sim.control_timestep,

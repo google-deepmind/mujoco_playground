@@ -18,7 +18,7 @@ import mujoco
 from mujoco_playground._src.objects import primitive as objects
 from mujoco_playground.tasks.manipulation.pick_cube import mdp
 from mujoco_playground.tasks.manipulation.pick_cube import reset
-from reaf.simulation import torch as device
+from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import action_history
 from reaf.simulation.torch import DomainRandomizationResetter
 from reaf.simulation.torch import flat_scene as config
@@ -234,7 +234,7 @@ def pick_cube_env() -> config.Environment:
   devices = {
       "object": (
           config.Component(
-              device.FreeDevice,
+              reaf_sim.FreeDevice,
               body_name="cube/cube",
               joint_name="cube/cube_freejoint",
           ).attach(
@@ -245,7 +245,7 @@ def pick_cube_env() -> config.Environment:
       ),
       "target": (
           config.Component(
-              device.MocapDevice,
+              reaf_sim.MocapDevice,
               body_name="target/target",
           ).attach(
               lambda: objects.cube("target", mocap=True),
@@ -255,7 +255,7 @@ def pick_cube_env() -> config.Environment:
       ),
       "floor_contact": (
           config.Component(
-              device.ContactSensorDevice,
+              reaf_sim.ContactSensorDevice,
               fields=("found",),
           ).configure_spec(
               objtype="body",
@@ -289,7 +289,7 @@ def pick_cube_pixels_env() -> config.Environment:
 
   # Add camera device
   cfg.device_layer.devices["camera"] = config.Component(
-      device.CameraDevice,
+      reaf_sim.CameraDevice,
       cam_name=["PLACEHOLDER_CAM"],  # Override in robot-specific config
       cam_resolution=[(32, 32)],
       render_rate_hz=1.0 / cfg.sim.control_timestep,

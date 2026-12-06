@@ -18,7 +18,7 @@ import importlib.resources
 from typing import Mapping
 
 import mujoco
-from reaf.simulation import torch as device
+from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import flat_scene as config
 from reaf.simulation.torch import functional_reset
 from reaf.simulation.torch import math
@@ -119,11 +119,11 @@ def _cartpole_env(swing_up: bool) -> config.Environment:
 
   devices = {
       "cartpole": config.Component(
-          device.ArticulatedDevice,
+          reaf_sim.ArticulatedDevice,
           measurements=["joint_pos", "joint_vel"],
       ),
       "slider_actuator": config.Component(
-          device.ActuatorDevice,
+          reaf_sim.ActuatorDevice,
           targets=["slide"],
           measurements=["ctrl"],
       ),
