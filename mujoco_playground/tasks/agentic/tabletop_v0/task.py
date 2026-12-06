@@ -120,6 +120,10 @@ class Obj:
   def xpos_key(self) -> str:
     return f"{self.name}/xpos"
 
+  @property
+  def xquat_key(self) -> str:
+    return f"{self.name}/xquat"
+
   def spec(self) -> mujoco.MjSpec:
     """Builds and returns the MjSpec for this object."""
     if self.spec_fn is not None:
@@ -147,6 +151,7 @@ class Task:
   success: Callable[..., torch.Tensor]
   success_params: Mapping[str, Any]
   oracle: Callable[[Mapping[str, Pose]], Plan]
+  layout: reset.Layout | None = None
 
 
 def _raw_asset_spec(name: str, asset_path: str, scale: float) -> mujoco.MjSpec:
@@ -430,6 +435,314 @@ def _oracle_usb_in_port(
   ]
 
 
+def _oracle_angled_usb(
+    poses: Mapping[str, Pose],
+    usb: Obj,
+    port: Obj,
+) -> Plan:
+  ux, uy, uz, uyaw = (float(v) for v in poses[usb.name])
+  px, py, pz, pyaw = (float(v) for v in poses[port.name])
+  c, s = float(np.cos(pyaw)), float(np.sin(pyaw))
+  # Descend clear ahead of the socket entrance (port - 0.048 * dir) so the
+  # protruding USB tip clears the box before sliding in along the port axis.
+  standoff_x = px - 0.120 * c
+  standoff_y = py - 0.120 * s
+  insert_x = px - 0.058 * c
+  insert_y = py - 0.058 * s
+  # Choose the USB end that rotates forward (+dir) once the wrist reaches pyaw.
+  yam = embodiment_lib.YAM
+  usb_axis = uyaw + usb.long_axis_yaw
+  theta_s = yam.heading(standoff_x, standoff_y) + yam.relative_yaw(
+      pyaw, standoff_x, standoff_y
+  )
+  theta_g = yam.heading(ux, uy) + yam.relative_yaw(usb_axis, ux, uy)
+  if float(np.cos(usb_axis + (theta_s - theta_g) - pyaw)) < 0.0:
+    usb_axis += np.pi
+  tail_x = ux - 0.022 * float(np.cos(usb_axis))
+  tail_y = uy - 0.022 * float(np.sin(usb_axis))
+  return [
+      {
+          "op": "grasp",
+          "x": tail_x,
+          "y": tail_y,
+          "z": uz,
+          "yaw": embodiment_lib.fold(usb_axis),
+          "opening": 0.55,
+      },
+      {
+          "op": "goto",
+          "x": standoff_x,
+          "y": standoff_y,
+          "z": pz + 0.06,
+          "yaw": pyaw,
+      },
+      {
+          "op": "goto",
+          "x": standoff_x,
+          "y": standoff_y,
+          "z": pz + 0.002,
+          "yaw": pyaw,
+          "speed": 0.12,
+      },
+      {
+          "op": "goto",
+          "x": insert_x,
+          "y": insert_y,
+          "z": pz + 0.002,
+          "yaw": pyaw,
+          "speed": 0.06,
+      },
+      {"op": "gripper", "gripper": 1.0},
+      {
+          "op": "goto",
+          "x": standoff_x,
+          "y": standoff_y,
+          "z": pz + 0.06,
+          "yaw": pyaw,
+      },
+      {"op": "home"},
+  ]
+
+
+def _oracle_pick_in_clutter(
+    poses: Mapping[str, Pose],
+    target: Obj,
+    blockers: tuple[Obj, ...],
+    container: Obj,
+    xy_radius: float,
+    drop_z: float,
+) -> Plan:
+  bowl_xy = poses[container.name][:2]
+  t_pos = poses[target.name]
+  t_xy = t_pos[:2]
+  if np.hypot(t_xy[0] - bowl_xy[0], t_xy[1] - bowl_xy[1]) < xy_radius:
+    return [{"op": "home"}]
+  # Choose the cube jaw axis with fewest blocking neighbors, clear any blocker
+  # within jaw-clearance distance along that axis, then grasp and place target.
+  t_yaw = float(t_pos[3])
+  best_axis = t_yaw
+  best_blockers: list[Obj] | None = None
+  for jaw_yaw in (t_yaw, t_yaw + np.pi / 2):
+    jaw_dir = np.array([np.cos(jaw_yaw), np.sin(jaw_yaw)])
+    blocking: list[Obj] = []
+    for b in blockers:
+      d = poses[b.name][:2] - t_xy
+      dist = float(np.hypot(*d))
+      along = abs(float(d @ jaw_dir))
+      perp = abs(float(d[0] * (-jaw_dir[1]) + d[1] * jaw_dir[0]))
+      if dist < 0.075 and along < 0.072 and perp < 0.032:
+        blocking.append(b)
+    if best_blockers is None or len(blocking) < len(best_blockers):
+      best_blockers = blocking
+      best_axis = jaw_yaw
+  plan: Plan = []
+  for b in best_blockers or ():
+    bp = poses[b.name]
+    v = bp[:2] - t_xy
+    # Align long axis radially so jaws close tangentially outside the cluster.
+    out_yaw = float(np.arctan2(v[1], v[0]))
+    dir_v = v / (float(np.linalg.norm(v)) + 1e-6)
+    drop_xy = bp[:2] + 0.07 * dir_v
+    if np.hypot(drop_xy[0] - bowl_xy[0], drop_xy[1] - bowl_xy[1]) < 0.10:
+      perp_v = np.array([-dir_v[1], dir_v[0]])
+      drop_xy = bp[:2] + 0.08 * perp_v
+      if np.hypot(drop_xy[0] - bowl_xy[0], drop_xy[1] - bowl_xy[1]) < 0.10:
+        drop_xy = bp[:2] - 0.08 * perp_v
+    plan += [
+        {
+            "op": "grasp",
+            "x": float(bp[0]),
+            "y": float(bp[1]),
+            "z": float(bp[2]),
+            "yaw": out_yaw,
+            "opening": 0.55,
+        },
+        _place(float(drop_xy[0]), float(drop_xy[1]), 0.025),
+    ]
+  plan += [
+      {
+          "op": "grasp",
+          "x": float(t_pos[0]),
+          "y": float(t_pos[1]),
+          "z": float(t_pos[2]),
+          "yaw": best_axis - np.pi / 2,
+          "opening": 0.55,
+          "verify_grasp": True,
+      },
+      _place(float(bowl_xy[0]), float(bowl_xy[1]), drop_z),
+      {"op": "home"},
+  ]
+  return plan
+
+
+def _oracle_swap_containers(
+    poses: Mapping[str, Pose],
+    cube: Obj,
+    banana: Obj,
+    bowl: Obj,
+    plate: Obj,
+) -> Plan:
+  """Swaps `cube` (starts in `bowl`) and `banana` (starts on `plate`)."""
+  b_xy = poses[bowl.name][:2]
+  p_xy = poses[plate.name][:2]
+  c_xy = poses[cube.name][:2]
+  ban_xy = poses[banana.name][:2]
+  cube_in_bowl = float(np.hypot(*(c_xy - b_xy))) < 0.055
+  cube_on_plate = float(np.hypot(*(c_xy - p_xy))) < 0.048
+  ban_in_bowl = float(np.hypot(*(ban_xy - b_xy))) < 0.050
+  ban_on_plate = float(np.hypot(*(ban_xy - p_xy))) < 0.055
+
+  # Pick a staging spot clear of both containers while staying inside the X
+  # span of the two containers (so it never leaves SO-101's narrow reach).
+  mid = 0.5 * (b_xy + p_xy)
+  diff = p_xy - b_xy
+  norm = float(np.linalg.norm(diff)) + 1e-6
+  if norm >= 0.18:
+    stage = mid
+  else:
+    perp = np.array([-diff[1] / norm, diff[0] / norm])
+    x_lo = min(float(b_xy[0]), float(p_xy[0]))
+    x_hi = max(float(b_xy[0]), float(p_xy[0]))
+    cand = [mid + 0.055 * perp, mid - 0.055 * perp]
+    stage = min(
+        cand,
+        key=lambda pt: (
+            max(0.0, x_lo - float(pt[0]))
+            + max(0.0, float(pt[0]) - x_hi)
+            + 0.2 * abs(float(pt[1]))
+        ),
+    )
+    stage = np.array([
+        float(np.clip(stage[0], x_lo, x_hi)),
+        float(stage[1]),
+    ])
+
+  plan: Plan = []
+  # 1. If both containers are still occupied by the wrong objects, stage the
+  #    cube out of the bowl first (narrow opening to clear the bowl rim).
+  if cube_in_bowl and ban_on_plate:
+    g_cube = _grasp(poses[cube.name], cube, poses)
+    g_cube["opening"] = 0.45
+    g_cube["hover"] = 0.08
+    plan += [
+        g_cube,
+        {
+            "op": "place",
+            "x": float(stage[0]),
+            "y": float(stage[1]),
+            "z": 0.020,
+            "clearance": 0.002,
+        },
+        _grasp(poses[banana.name], banana, poses),
+        _place(float(b_xy[0]), float(b_xy[1]), 0.075),
+        {
+            "op": "grasp",
+            "x": float(stage[0]),
+            "y": float(stage[1]),
+            "z": 0.015,
+            "opening": 0.75,
+        },
+        _place(float(p_xy[0]), float(p_xy[1]), 0.045),
+    ]
+  else:
+    if cube_in_bowl:
+      g_cube = _grasp(poses[cube.name], cube, poses)
+      g_cube["opening"] = 0.45
+      g_cube["hover"] = 0.08
+      plan += [g_cube, _place(float(p_xy[0]), float(p_xy[1]), 0.045)]
+      cube_on_plate = True
+    if not ban_in_bowl:
+      plan += [
+          _grasp(poses[banana.name], banana, poses),
+          _place(float(b_xy[0]), float(b_xy[1]), 0.075),
+      ]
+    if not cube_on_plate:
+      plan += [
+          _grasp(poses[cube.name], cube, poses),
+          _place(float(p_xy[0]), float(p_xy[1]), 0.045),
+      ]
+  return plan + [{"op": "home"}]
+
+
+def _oracle_over_wall(
+    poses: Mapping[str, Pose],
+    obj: Obj,
+    container: Obj,
+    xy_radius: float,
+    drop_z: float,
+    arc_z: float = 0.215,
+) -> Plan:
+  cx, cy = (float(v) for v in poses[container.name][:2])
+  ox, oy = (float(v) for v in poses[obj.name][:2])
+  if np.hypot(ox - cx, oy - cy) < xy_radius:
+    return [{"op": "home"}]
+  grasp = _grasp(poses[obj.name], obj, poses)
+  grasp["opening"] = 0.55
+  grasp["hover"] = 0.11
+  grasp["arc_z"] = arc_z
+  return [
+      grasp,
+      {
+          "op": "place",
+          "x": cx,
+          "y": cy,
+          "z": drop_z,
+          "arc_z": arc_z,
+          "hover": 0.11,
+      },
+      {"op": "home"},
+  ]
+
+
+def _oracle_reverse_stack(
+    poses: Mapping[str, Pose],
+    objs: tuple[Obj, ...],
+) -> Plan:
+  """Unstacks `objs` (bottom->top) and restacks them in reverse order."""
+  rev = tuple(reversed(objs))  # Target bottom -> top (blue, green, red).
+  new_base = poses[rev[0].name]
+  old_base = poses[objs[0].name]
+  # Keep the new base where it is once it sits alone on the table; otherwise
+  # stage it 9 cm toward y=0 so it always stays inside the workspace.
+  other_d = min(
+      float(
+          np.hypot(
+              new_base[0] - poses[o.name][0], new_base[1] - poses[o.name][1]
+          )
+      )
+      for o in rev[1:]
+  )
+  if float(new_base[2]) < 0.025 and other_d > 0.055:
+    sx, sy = float(new_base[0]), float(new_base[1])
+  else:
+    sx = float(old_base[0])
+    sy = float(old_base[1]) + (-0.09 if float(old_base[1]) >= 0.0 else 0.09)
+  plan: Plan = []
+  for i, obj in enumerate(rev):
+    target_z = CUBE_HALF + 2 * CUBE_HALF * i
+    x, y, z, yaw = (float(v) for v in poses[obj.name])
+    if np.hypot(x - sx, y - sy) < 0.012 and abs(z - target_z) < 0.008:
+      continue
+    # Grip stacked cubes slightly above center so jaw tips extending below the
+    # pinch center (up to 20 mm on SO-101) do not pinch the cube underneath.
+    grasp_z = z + 0.008 if z > 0.025 else z
+    grasp = {
+        "op": "grasp",
+        "x": x,
+        "y": y,
+        "z": grasp_z,
+        "yaw": yaw,
+        "opening": 0.85,
+        "hover": 0.07,
+    }
+    place_z = target_z + (0.008 if z > 0.025 else 0.0)
+    place: dict[str, Any] = {"op": "place", "x": sx, "y": sy, "z": place_z}
+    if i == 0:
+      place["clearance"] = 0.002
+    plan += [grasp, place]
+  return plan + [{"op": "home"}]
+
+
 def _oracle_stack(poses: Mapping[str, Pose], objs: tuple[Obj, ...]) -> Plan:
   base = poses[objs[0].name]
   plan: Plan = []
@@ -454,9 +767,37 @@ def _cube(name: str, rgba) -> Obj:
 
 _BOWL = dataclasses.replace(ycb("bowl", "024_bowl", 0.7), container=True)
 _PLATE = dataclasses.replace(ycb("plate", "029_plate", 0.6), container=True)
+_SMALL_PLATE = dataclasses.replace(
+    ycb("plate", "029_plate", 0.4), container=True
+)
+_WALL = Obj(
+    "wall",
+    (0.90, 0.42, 0.12, 1.0),
+    half_size=(0.09, 0.010, 0.060),
+    container=True,
+)
+_GREEN_CUBE = _cube("cube", GREEN)
 _BANANA = ycb("banana", "011_banana", 0.6)
 _MARKER = Obj(
     "marker", asset=f"{ALOHA_ASSETS}/mujoco/Marker/marker.xml", scale=0.8
+)
+_CLUTTER_TARGET = _cube("green", GREEN)
+_CLUTTER_BLOCKERS = (
+    _cube("red", RED),
+    _cube("blue", BLUE),
+    _cube("yellow", YELLOW),
+    _cube("white", WHITE),
+)
+_CLUTTER_LAYOUT = reset.ClutterRing(
+    target=_CLUTTER_TARGET.name,
+    # Tight 4-sided clutter (~1.1-1.6 cm face gap) boxing in the green cube so
+    # open jaws cannot descend directly without clearing blockers first.
+    neighbors=(
+        reset.RingNeighbor("red", np.pi / 2, 0.041, 0.045),
+        reset.RingNeighbor("blue", -np.pi / 2, 0.041, 0.045),
+        reset.RingNeighbor("yellow", 0.0, 0.042, 0.046),
+        reset.RingNeighbor("white", np.pi, 0.042, 0.046),
+    ),
 )
 _STACK_CUBES = (_cube("red", RED), _cube("green", GREEN), _cube("blue", BLUE))
 _PEG = Obj("peg", RED, half_size=(0.010, 0.010, 0.048))
@@ -619,6 +960,137 @@ TASKS: dict[str, Task] = {
             ),
         ),
         Task(
+            name="swap_containers",
+            prompt=(
+                "Swap the two objects: put the green cube on the plate and the"
+                " banana in the bowl."
+            ),
+            objects=(_GREEN_CUBE, _BANANA, _BOWL, _SMALL_PLATE),
+            success=mdp.check_all,
+            success_params={
+                "checks": (
+                    (
+                        mdp.check_contained,
+                        {
+                            "object_keys": [_BANANA.xpos_key],
+                            "excluded_keys": [_GREEN_CUBE.xpos_key],
+                            "anchor_key": _BOWL.xpos_key,
+                            "xy_radius": 0.050,
+                            "z_min": -0.03,
+                            "z_max": 0.07,
+                        },
+                    ),
+                    (
+                        mdp.check_contained,
+                        {
+                            "object_keys": [_GREEN_CUBE.xpos_key],
+                            "excluded_keys": [_BANANA.xpos_key],
+                            "anchor_key": _SMALL_PLATE.xpos_key,
+                            "xy_radius": 0.048,
+                            "z_min": -0.01,
+                            "z_max": 0.05,
+                        },
+                    ),
+                ),
+            },
+            oracle=functools.partial(
+                _oracle_swap_containers,
+                cube=_GREEN_CUBE,
+                banana=_BANANA,
+                bowl=_BOWL,
+                plate=_SMALL_PLATE,
+            ),
+            layout=reset.StartContained(
+                items=(
+                    reset.ContainedItem(_GREEN_CUBE.name, _BOWL.name, 0.030),
+                    reset.ContainedItem(_BANANA.name, _SMALL_PLATE.name, 0.030),
+                )
+            ),
+        ),
+        Task(
+            name="lift_over_wall",
+            prompt=(
+                "Put the green cube on the plate without knocking over the"
+                " wall."
+            ),
+            objects=(_GREEN_CUBE, _SMALL_PLATE, _WALL),
+            success=mdp.check_all,
+            success_params={
+                "checks": (
+                    (
+                        mdp.check_contained,
+                        {
+                            "object_keys": [_GREEN_CUBE.xpos_key],
+                            "anchor_key": _SMALL_PLATE.xpos_key,
+                            "xy_radius": 0.045,
+                            "z_min": -0.01,
+                            "z_max": 0.05,
+                        },
+                    ),
+                    (
+                        mdp.check_upright,
+                        {
+                            "object_keys": [_WALL.xpos_key],
+                            "z_min": 0.052,
+                        },
+                    ),
+                ),
+            },
+            oracle=functools.partial(
+                _oracle_over_wall,
+                obj=_GREEN_CUBE,
+                container=_SMALL_PLATE,
+                xy_radius=0.045,
+                drop_z=0.035,
+                arc_z=0.215,
+            ),
+            layout=reset.BarrierSplit(
+                wall=_WALL.name,
+                side_a=_GREEN_CUBE.name,
+                side_b=_SMALL_PLATE.name,
+            ),
+        ),
+        Task(
+            name="reverse_stack",
+            prompt=(
+                "Restack the cubes in reverse order: blue on the bottom, green"
+                " in the middle, red on top."
+            ),
+            objects=_STACK_CUBES,
+            success=mdp.check_stacked,
+            success_params={
+                "object_keys": [o.xpos_key for o in reversed(_STACK_CUBES)],
+                "ordered": True,
+            },
+            oracle=functools.partial(_oracle_reverse_stack, objs=_STACK_CUBES),
+            layout=reset.InitialStack(
+                objects=tuple(o.name for o in _STACK_CUBES)
+            ),
+        ),
+        Task(
+            name="pick_in_clutter",
+            prompt="Put only the green cube in the bowl.",
+            objects=(_CLUTTER_TARGET, *_CLUTTER_BLOCKERS, _BOWL),
+            success=mdp.check_contained,
+            success_params={
+                "object_keys": [_CLUTTER_TARGET.xpos_key],
+                "excluded_keys": [o.xpos_key for o in _CLUTTER_BLOCKERS],
+                "anchor_key": _BOWL.xpos_key,
+                "xy_radius": 0.045,
+                "z_min": -0.03,
+                "z_max": 0.07,
+            },
+            oracle=functools.partial(
+                _oracle_pick_in_clutter,
+                target=_CLUTTER_TARGET,
+                blockers=_CLUTTER_BLOCKERS,
+                container=_BOWL,
+                xy_radius=0.045,
+                drop_z=0.075,
+            ),
+            layout=_CLUTTER_LAYOUT,
+        ),
+        Task(
             name="usb_in_port",
             prompt="Plug the USB thumb drive into the horizontal socket.",
             objects=(_USB, _USB_PORT),
@@ -632,6 +1104,33 @@ TASKS: dict[str, Task] = {
             },
             oracle=functools.partial(
                 _oracle_usb_in_port, usb=_USB, port=_USB_PORT
+            ),
+        ),
+        Task(
+            name="angled_usb_in_port",
+            prompt=(
+                "Plug the USB thumb drive into the angled horizontal socket."
+            ),
+            objects=(_USB, _USB_PORT),
+            success=mdp.check_usb_plugged,
+            success_params={
+                "usb_key": _USB.xpos_key,
+                "port_key": _USB_PORT.xpos_key,
+                "port_quat_key": _USB_PORT.xquat_key,
+                "usb_quat_key": _USB.xquat_key,
+                "dx_range": (-0.048, 0.015),
+                "y_tol": 0.016,
+                "dz_range": (-0.016, 0.016),
+                "yaw_tol": 0.35,
+            },
+            oracle=functools.partial(
+                _oracle_angled_usb, usb=_USB, port=_USB_PORT
+            ),
+            layout=reset.AngledSpawn(
+                obj=_USB_PORT.name,
+                min_yaw_rad=float(np.radians(18.0)),
+                max_yaw_rad=float(np.radians(45.0)),
+                approach_clearance=0.125,
             ),
         ),
     )
@@ -813,6 +1312,7 @@ def env_config(
               for o in spec.objects
           ],
           robot=emb.name,
+          layout=spec.layout,
       ),
   }
 
