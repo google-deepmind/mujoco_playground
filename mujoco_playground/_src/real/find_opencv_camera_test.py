@@ -56,6 +56,14 @@ class CameraConfigTest(absltest.TestCase):
     ):
       find_opencv_camera.load_camera_config("so101", ["wrist"], _SCAN)
 
+  def test_non_object_config_names_the_scan_command(self):
+    find_opencv_camera.config_path("so101").write_text("[]")
+
+    with self.assertRaisesRegex(
+        find_opencv_camera.CameraResolutionError, "scan_hardware"
+    ):
+      find_opencv_camera.load_camera_config("so101", ["wrist"], _SCAN)
+
   def test_missing_name_is_reported(self):
     find_opencv_camera.write_camera_config("so101", {"wrist": 0})
 
