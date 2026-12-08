@@ -323,6 +323,73 @@ class ActionHistoryTest(absltest.TestCase):
     torch.testing.assert_close(graph_cur2, eager_cur2)
     torch.testing.assert_close(graph_hist2, eager_hist2)
 
+    init_cur = torch.ones((2, 2), device="cuda:0", requires_grad=True)
+    init_hist = torch.zeros((2, 2, 2), device="cuda:0", requires_grad=True)
+    act_grad = torch.full((2, 2), 2.0, device="cuda:0", requires_grad=True)
+
+    torch.cuda.synchronize()
+    prev = torch.cuda.get_sync_debug_mode()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+      h.set_actions(init_cur, init_hist, env_mask=mask_tf)
+      h.process_commands({"a": act_grad})
+      feats = h.produce_features({})
+      (feats["a"].sum() + feats["a_history"].sum()).backward()
+    finally:
+      torch.cuda.set_sync_debug_mode(prev)
+
+    self.assertEqual(h._current_action.data_ptr(), cur_ptr)
+    self.assertEqual(h._buffer.data_ptr(), buf_ptr)
+
+  def test_set_actions_and_multistep_action_rate_bptt(self) -> None:
+    h = action_history.ActionHistory(
+        key="a",
+        feature_shape=(2,),
+        nworld=2,
+        xpu_device="cpu",
+        history_length=2,
+    )
+    assert h._buffer is not None
+    ptr_cur = h._current_action.data_ptr()
+    ptr_hist = h._buffer.data_ptr()
+
+    a_prev = torch.tensor([[1.0, -1.0], [2.0, 0.0]], requires_grad=True)
+    a_prev2 = torch.tensor([[0.5, 0.5], [1.0, 1.0]], requires_grad=True)
+    h.set_actions(a_prev, torch.stack([a_prev2, torch.zeros_like(a_prev2)], 1))
+
+    a0 = torch.tensor([[3.0, 1.0], [4.0, 2.0]], requires_grad=True)
+    a1 = torch.tensor([[2.0, 2.0], [1.0, -1.0]], requires_grad=True)
+    h.process_commands({"a": a0})
+    f0 = h.produce_features({})
+    rate0 = (f0["a"] - f0["a_history"][:, 0]).square().sum() + 0.5 * (
+        f0["a_history"][:, 0] - f0["a_history"][:, 1]
+    ).square().sum()
+
+    h.reset(torch.tensor([True, False]))
+    h.process_commands({"a": a1})
+    f1 = h.produce_features({})
+    (rate0 + (f1["a"] - f1["a_history"][:, 0]).square().sum()).backward()
+
+    torch.testing.assert_close(
+        a0.grad, torch.tensor([[4.0, 4.0], [10.0, 10.0]])
+    )
+    torch.testing.assert_close(
+        a1.grad, torch.tensor([[4.0, 4.0], [-6.0, -6.0]])
+    )
+    torch.testing.assert_close(
+        a_prev.grad, torch.tensor([[-3.5, -5.5], [-3.0, -5.0]])
+    )
+    torch.testing.assert_close(
+        a_prev2.grad, torch.tensor([[-0.5, 1.5], [-1.0, 1.0]])
+    )
+
+    with torch.no_grad():
+      h.reset(torch.tensor([True, True]))
+    self.assertFalse(h._current_action.requires_grad)
+    self.assertFalse(h._buffer.requires_grad)
+    self.assertEqual(h._current_action.data_ptr(), ptr_cur)
+    self.assertEqual(h._buffer.data_ptr(), ptr_hist)
+
 
 if __name__ == "__main__":
   absltest.main()

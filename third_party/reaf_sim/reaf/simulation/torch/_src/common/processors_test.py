@@ -690,10 +690,37 @@ class DeltaActionsTest(absltest.TestCase):
     a2 = torch.tensor([[2.0, 4.0, 6.0], [2.0, 4.0, 6.0]], requires_grad=True)
     out2 = proc.process_commands({"actions": a2})["robot/ctrl"]
     (out1.sum() + out2.sum()).backward()
-    torch.testing.assert_close(a1.grad, torch.full_like(a1, 0.25))
+    # out1 = 1 + 0.25*a1; out2 = out1 + 0.25*a2 + 0.125*a1.
+    torch.testing.assert_close(a1.grad, torch.full_like(a1, 0.625))
     torch.testing.assert_close(a2.grad, torch.full_like(a2, 0.25))
     torch.testing.assert_close(out1[0], torch.tensor([1.5, 2.0, 2.5]))
     torch.testing.assert_close(out2[0], torch.tensor([2.25, 3.5, 4.75]))
+
+  def test_set_position_and_partial_reset_autograd(self) -> None:
+    proc = self._make(scale=0.5, offset=[1.0, 2.0], smoothing=0.5)
+    proc.set_position(
+        torch.tensor([[3.0, 4.0], [5.0, 6.0]]),
+        torch.tensor([[0.4, -0.2], [0.2, 0.6]]),
+        env_mask=torch.tensor([True, False]),
+    )
+    torch.testing.assert_close(
+        proc._current_pos, torch.tensor([[3.0, 4.0], [1.0, 2.0]])
+    )
+
+    a0 = torch.tensor([[2.0, -2.0], [4.0, 2.0]], requires_grad=True)
+    proc.process_commands({"actions": a0})
+    proc.reset(torch.tensor([True, False]))
+    a1 = torch.tensor([[1.0, 1.0], [2.0, -2.0]], requires_grad=True)
+    proc.process_commands({"actions": a1})["robot/ctrl"].sum().backward()
+
+    torch.testing.assert_close(
+        a0.grad, torch.tensor([[0.0, 0.0], [0.375, 0.375]])
+    )
+    torch.testing.assert_close(a1.grad, torch.full_like(a1, 0.25))
+
+    with torch.no_grad():
+      proc.reset(torch.tensor([True, True]))
+    self.assertFalse(proc._current_pos.requires_grad)
 
   def test_3d_actions_with_1d_params(self):
     step_actions = torch.tensor([[[1.0, 2.0, 3.0], [10.0, 20.0, 30.0]]])
@@ -763,6 +790,22 @@ class DeltaActionsTest(absltest.TestCase):
 
     torch.testing.assert_close(graph_step1, eager_step1)
     torch.testing.assert_close(graph_step2, eager_step2)
+
+    init_pos = torch.ones((2, 2), device="cuda:0", requires_grad=True)
+    init_delta = torch.zeros((2, 2), device="cuda:0", requires_grad=True)
+    act_g = torch.full((2, 2), 2.0, device="cuda:0", requires_grad=True)
+
+    torch.cuda.synchronize()
+    prev = torch.cuda.get_sync_debug_mode()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+      proc.set_position(init_pos, init_delta, env_mask=mask_tf)
+      proc.process_commands({"actions": act_g})["robot/ctrl"].sum().backward()
+    finally:
+      torch.cuda.set_sync_debug_mode(prev)
+
+    self.assertEqual(proc._current_pos.data_ptr(), pos_ptr)
+    self.assertEqual(proc._prev_delta.data_ptr(), delta_ptr)
 
 
 class EncoderBiasTest(absltest.TestCase):

@@ -111,6 +111,51 @@ class ActionHistory(
     """Action tensor of shape ``(nworld, *feature_shape)`` filled on reset."""
     return self._reset_action
 
+  # TODO(b/513593452): Remove this temporary per-component setter once a unified
+  # TaskState / set_state() mechanism is available.
+  def set_actions(
+      self,
+      current_action: torch.Tensor,
+      history: torch.Tensor | None = None,
+      *,
+      env_mask: torch.Tensor | None = None,
+  ) -> None:
+    """Overwrites the action state, e.g. to start a rollout mid-episode.
+
+    Args:
+      current_action: Shape ``(nworld, *feature_shape)``.
+      history: Shape ``(nworld, history_length, *feature_shape)``. If None,
+        every history slot is set to ``current_action``.
+      env_mask: Optional boolean mask of shape ``(nworld,)``.
+    """
+    expected_cur = (self._nworld, *self._feature_shape)
+    if current_action.shape != expected_cur:
+      raise ValueError(
+          f"current_action has shape {current_action.shape}, expected"
+          f" {expected_cur}."
+      )
+
+    if self._buffer is None and history is not None:
+      raise ValueError(
+          "history must be None when ActionHistory has history_length=0."
+      )
+
+    expected_hist = (self._nworld, self._history_length, *self._feature_shape)
+    if history is not None and history.shape != expected_hist:
+      raise ValueError(
+          f"history has shape {history.shape}, expected {expected_hist}."
+      )
+
+    current_action = current_action.to(self._current_action)
+    _grad_safe_masked_fill(self._current_action, env_mask, current_action)
+
+    if self._buffer is None:
+      return
+
+    if history is None:
+      history = current_action[:, None, ...]
+    _grad_safe_masked_fill(self._buffer, env_mask, history.to(self._buffer))
+
   # --- CommandsProcessor ---
 
   def consumed_commands_spec(self) -> Mapping[str, gdmr_types.AnyArraySpec]:
@@ -169,8 +214,30 @@ class ActionHistory(
 
   def reset(self, env_mask: torch.Tensor | None = None) -> None:
     """Reset current action and history buffer for the given environments."""
-    tensors.masked_fill(self._current_action, env_mask, self._reset_action)
+    _grad_safe_masked_fill(self._current_action, env_mask, self._reset_action)
     if self._buffer is not None:
-      tensors.masked_fill(
+      _grad_safe_masked_fill(
           self._buffer, env_mask, self._reset_action[:, None, ...]
       )
+
+
+def _grad_safe_masked_fill(
+    buf: torch.Tensor,
+    env_mask: torch.Tensor | None,
+    val: torch.Tensor | float,
+) -> None:
+  """In-place masked fill clearing stale autograd links on full/no-grad resets.
+
+  In-place writes under ``torch.no_grad()`` leave any previous ``grad_fn``
+  attached to ``buf``, which would keep an earlier rollout's graph alive.
+  Detaching ``buf`` in place before filling drops the old graph while keeping
+  the buffer's GPU address unchanged for CUDA graphs.
+
+  Args:
+    buf: Directly owned buffer tensor to update in place (not a view).
+    env_mask: Optional boolean mask of shape ``(nworld,)``.
+    val: Value to write into masked environments.
+  """
+  if env_mask is None or not torch.is_grad_enabled():
+    buf.detach_()
+  tensors.masked_fill(buf, env_mask, val)

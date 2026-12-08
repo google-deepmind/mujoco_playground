@@ -797,6 +797,38 @@ class DeltaActions(commands_processor.CommandsProcessor):
   def name(self) -> str:
     return self._name
 
+  # TODO(b/513593452): Remove this temporary per-component setter once a unified
+  # TaskState / set_state() mechanism is available.
+  def set_position(
+      self,
+      current_pos: torch.Tensor,
+      prev_delta: torch.Tensor | None = None,
+      *,
+      env_mask: torch.Tensor | None = None,
+  ) -> None:
+    """Overwrites the integrator state, e.g. to start a rollout mid-episode.
+
+    Args:
+      current_pos: Integrated command, shaped like the processor output.
+      prev_delta: Smoothed scaled delta, same shape. If None, it is zeroed.
+      env_mask: Optional boolean mask of shape ``(nworld,)``.
+    """
+    if prev_delta is not None and prev_delta.shape != current_pos.shape:
+      raise ValueError(
+          f"prev_delta has shape {prev_delta.shape}, expected"
+          f" {current_pos.shape}."
+      )
+
+    if self._current_pos.shape != current_pos.shape:
+      self._initial_pos = _expand_to(self._initial_pos, current_pos.shape)
+      self._current_pos = _expand_to(self._current_pos, current_pos.shape)
+      self._prev_delta = _expand_to(self._prev_delta, current_pos.shape)
+
+    pos = current_pos.to(self._current_pos)
+    delta = 0.0 if prev_delta is None else prev_delta.to(self._prev_delta)
+    _grad_safe_masked_fill(self._current_pos, env_mask, pos)
+    _grad_safe_masked_fill(self._prev_delta, env_mask, delta)
+
   def consumed_commands_spec(self) -> Mapping[str, gdmr_types.AnyArraySpec]:
     return {
         self._input_key: gdmr_types.UnboundedArraySpec(  # pyrefly: ignore[bad-assignment]
@@ -823,20 +855,39 @@ class DeltaActions(commands_processor.CommandsProcessor):
       scaled_delta = (
           1.0 - self._smoothing
       ) * scaled_delta + self._smoothing * self._prev_delta
-      self._prev_delta.copy_(scaled_delta.detach())
+      self._prev_delta.copy_(scaled_delta)
     new_pos = self._current_pos + scaled_delta
     if self._clip_min is not None or self._clip_max is not None:
       new_pos = new_pos.clamp(min=self._clip_min, max=self._clip_max)
-    self._current_pos.copy_(new_pos.detach())
+    self._current_pos.copy_(new_pos)
     return {self._output_key: new_pos}
 
   def reset(self, env_mask: torch.Tensor | None = None) -> None:
     """Reset integrated positions to initial offsets for given envs."""
-    tensors.masked_fill(self._current_pos, env_mask, self._initial_pos)
-    if env_mask is None:
-      self._prev_delta.zero_()
-    else:
-      self._prev_delta[env_mask] = 0.0
+    _grad_safe_masked_fill(self._current_pos, env_mask, self._initial_pos)
+    _grad_safe_masked_fill(self._prev_delta, env_mask, 0.0)
+
+
+def _grad_safe_masked_fill(
+    buf: torch.Tensor,
+    env_mask: torch.Tensor | None,
+    val: torch.Tensor | float,
+) -> None:
+  """In-place masked fill clearing stale autograd links on full/no-grad resets.
+
+  In-place writes under ``torch.no_grad()`` leave any previous ``grad_fn``
+  attached to ``buf``, which would keep an earlier rollout's graph alive.
+  Detaching ``buf`` in place before filling drops the old graph while keeping
+  the buffer's GPU address unchanged for CUDA graphs.
+
+  Args:
+    buf: Directly owned buffer tensor to update in place (not a view).
+    env_mask: Optional boolean mask of shape ``(nworld,)``.
+    val: Value to write into masked environments.
+  """
+  if env_mask is None or not torch.is_grad_enabled():
+    buf.detach_()
+  tensors.masked_fill(buf, env_mask, val)
 
 
 def _expand_to(buf: torch.Tensor, shape: tuple[int, ...]) -> torch.Tensor:
