@@ -4,6 +4,9 @@ Changelog
 Upcoming Version (not yet released)
 -----------------------------------
 
+- Added ``reduce`` option (and optional ``env_mask``) to :meth:`~reaf.simulation.torch.TaskLayer.get_episode_metrics`
+  and :meth:`~reaf.simulation.torch.MetricProvider.get_episode_metrics` to return unreduced ``(nworld,)`` per-world
+  metric tensors.
 - Added :meth:`~reaf.simulation.torch.Device.privileged_measurements_keys` and ``privileged_measurements`` on
   :class:`~reaf.simulation.torch.ActuatorDevice` and :class:`~reaf.simulation.torch.ArticulatedDevice` to preserve clean
   pre-processor readings under ``privileged/<device>/<field>``.

@@ -287,15 +287,21 @@ class TaskLayer:
 
   def get_episode_metrics(
       self,
-      env_mask: torch.Tensor,
+      env_mask: torch.Tensor | None = None,
+      *,
+      reduce: bool = True,
   ) -> dict[str, torch.Tensor]:
-    """Returns 0-D mean reduced episode metrics over the masked worlds.
+    """Returns episode metrics as 0-D means or `(nworld,)` per-world tensors.
 
     Read-only; does not modify internal state.
     """
+    if not reduce and env_mask is not None:
+      raise ValueError("env_mask cannot be set when reduce=False.")
     if self._metric_provider is None:
       return {}
-    return self._metric_provider.get_episode_metrics(env_mask)
+    if reduce and env_mask is None:
+      env_mask = self._all_env_mask
+    return self._metric_provider.get_episode_metrics(env_mask, reduce=reduce)
 
   def compute_discount(
       self,

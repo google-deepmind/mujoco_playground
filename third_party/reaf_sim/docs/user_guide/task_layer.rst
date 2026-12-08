@@ -96,7 +96,8 @@ per-episode reduction mode (``reduce="mean" | "last" | "max" | "sum"``):
     }
 
 - **Per-episode metrics**: ``env.task_layer.get_episode_metrics(env_mask)`` returns ``dict[str, torch.Tensor]`` of 0-D
-  scalar means over the masked worlds without host-device synchronization.
+  scalar means over the masked worlds (all worlds when ``env_mask`` is omitted) without host-device synchronization;
+  pass ``reduce=False`` to return the unreduced ``(nworld,)`` per-world tensors.
 
 Curriculum
 ----------

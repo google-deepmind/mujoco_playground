@@ -40,9 +40,18 @@ class MetricProvider(abc.ABC):
   @abc.abstractmethod
   def get_episode_metrics(
       self,
-      env_mask: torch.Tensor,
+      env_mask: torch.Tensor | None = None,
+      *,
+      reduce: bool = True,
   ) -> dict[str, torch.Tensor]:
-    """Returns 0-D mean reduced episode metrics over masked worlds.
+    """Returns episode metrics as 0-D means or `(nworld,)` per-world tensors.
 
     Read-only; does not modify internal state.
+
+    Args:
+      env_mask: Optional `(nworld,)` boolean mask of worlds to average when
+        `reduce=True`. Defaults to all worlds. Must be `None` when
+        `reduce=False`.
+      reduce: If `True`, returns 0-D scalar means across `env_mask` worlds. If
+        `False`, returns unreduced `(nworld,)` per-world tensors.
     """

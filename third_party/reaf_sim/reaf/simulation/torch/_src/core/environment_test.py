@@ -357,14 +357,28 @@ class StepSumMetricProvider(metric_provider_module.MetricProvider):
       self._steps.masked_fill_(env_mask, 0)
 
   def get_episode_metrics(
-      self, env_mask: torch.Tensor
+      self,
+      env_mask: torch.Tensor | None = None,
+      *,
+      reduce: bool = True,
   ) -> dict[str, torch.Tensor]:
-    denom = env_mask.sum().clamp(min=1).to(torch.float32)
+    if not reduce:
+      if env_mask is not None:
+        raise ValueError("env_mask cannot be set when reduce=False.")
+      return {
+          "time_sum": self._sums.clone(),
+          "steps": self._steps.to(torch.float32),
+      }
+    mask = (
+        torch.ones_like(self._steps, dtype=torch.bool)
+        if env_mask is None
+        else env_mask
+    )
+    denom = mask.sum().clamp(min=1).to(torch.float32)
     return {
-        "time_sum": torch.where(env_mask, self._sums, 0.0).sum() / denom,
+        "time_sum": torch.where(mask, self._sums, 0.0).sum() / denom,
         "steps": (
-            torch.where(env_mask, self._steps.to(torch.float32), 0.0).sum()
-            / denom
+            torch.where(mask, self._steps.to(torch.float32), 0.0).sum() / denom
         ),
     }
 
@@ -868,6 +882,20 @@ class WarpEnvironmentTest(parameterized.TestCase):
     def assert_world_metrics(
         w0_sum: float, w1_sum: float, w0_steps: float, w1_steps: float
     ) -> None:
+      per_world = env.task_layer.get_episode_metrics(reduce=False)
+      torch.testing.assert_close(
+          per_world["time_sum"],
+          torch.tensor([w0_sum, w1_sum], device=self.XPU_DEVICE),
+      )
+      torch.testing.assert_close(
+          per_world["steps"],
+          torch.tensor([w0_steps, w1_steps], device=self.XPU_DEVICE),
+      )
+      ep_all = env.task_layer.get_episode_metrics()
+      torch.testing.assert_close(
+          ep_all["time_sum"],
+          torch.tensor(0.5 * (w0_sum + w1_sum), device=self.XPU_DEVICE),
+      )
       ep_w0 = env.task_layer.get_episode_metrics(w0)
       ep_w1 = env.task_layer.get_episode_metrics(w1)
       torch.testing.assert_close(

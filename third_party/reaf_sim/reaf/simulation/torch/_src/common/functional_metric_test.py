@@ -33,10 +33,15 @@ class FunctionalMetricProviderTest(absltest.TestCase):
     )
     mask = torch.tensor([True, False])
     provider.update_metrics({"x": torch.tensor([1.0, 2.0])})
+    self.assertEqual(provider.get_episode_metrics(reduce=False), {})
+    self.assertEqual(provider.get_episode_metrics(), {})
     self.assertEqual(provider.get_episode_metrics(mask), {})
     provider.reset()
     provider.reset(mask)
+    self.assertEqual(provider.get_episode_metrics(reduce=False), {})
     self.assertEqual(provider.get_episode_metrics(mask), {})
+    with self.assertRaises(ValueError):
+      provider.get_episode_metrics(mask, reduce=False)
 
   def test_reductions_key_order_and_partial_reset(self) -> None:
     # Interleave reduce modes to verify insertion-order preservation and
@@ -298,6 +303,59 @@ class FunctionalMetricProviderTest(absltest.TestCase):
           },
       )
 
+  def test_get_episode_metrics_unreduced_and_default_mask(self) -> None:
+    provider = functional_metric.FunctionalMetricProvider(
+        terms={
+            "last_m": config.Metric("x", reduce="last"),
+            "mean_m": config.Metric("x", reduce="mean"),
+            "max_m": config.Metric("x", reduce="max"),
+            "sum_m": config.Metric("x", reduce="sum"),
+        },
+        nworld=2,
+        xpu_device="cpu",
+    )
+
+    # Before any steps, every mode returns (nworld,) zeros without -inf.
+    init = provider.get_episode_metrics(reduce=False)
+    self.assertEqual(list(init.keys()), ["last_m", "mean_m", "max_m", "sum_m"])
+    for val in init.values():
+      torch.testing.assert_close(val, torch.tensor([0.0, 0.0]))
+
+    provider.update_metrics({"x": torch.tensor([2.0, 10.0])})
+    provider.update_metrics({"x": torch.tensor([6.0, 4.0])})
+    ep = provider.get_episode_metrics(reduce=False)
+    self.assertEqual(list(ep.keys()), ["last_m", "mean_m", "max_m", "sum_m"])
+    torch.testing.assert_close(ep["mean_m"], torch.tensor([4.0, 7.0]))
+    torch.testing.assert_close(ep["sum_m"], torch.tensor([8.0, 14.0]))
+    torch.testing.assert_close(ep["max_m"], torch.tensor([6.0, 10.0]))
+    torch.testing.assert_close(ep["last_m"], torch.tensor([6.0, 4.0]))
+
+    # Omitting env_mask with reduce=True averages across all worlds.
+    ep_all = provider.get_episode_metrics()
+    torch.testing.assert_close(ep_all["mean_m"], torch.tensor(5.5))
+    torch.testing.assert_close(ep_all["sum_m"], torch.tensor(11.0))
+    torch.testing.assert_close(ep_all["max_m"], torch.tensor(8.0))
+    torch.testing.assert_close(ep_all["last_m"], torch.tensor(5.0))
+
+    # Passing env_mask with reduce=False fails fast.
+    with self.assertRaises(ValueError):
+      provider.get_episode_metrics(torch.tensor([True, False]), reduce=False)
+
+    # Mutating returned tensors must not corrupt internal accumulators.
+    for val in ep.values():
+      val.fill_(-999.0)
+    ep_again = provider.get_episode_metrics(reduce=False)
+    torch.testing.assert_close(ep_again["sum_m"], torch.tensor([8.0, 14.0]))
+    torch.testing.assert_close(ep_again["last_m"], torch.tensor([6.0, 4.0]))
+
+    # Partial reset clears only world 0; world 1 stays intact.
+    provider.reset(torch.tensor([True, False]))
+    ep_after = provider.get_episode_metrics(reduce=False)
+    torch.testing.assert_close(ep_after["mean_m"], torch.tensor([0.0, 7.0]))
+    torch.testing.assert_close(ep_after["sum_m"], torch.tensor([0.0, 14.0]))
+    torch.testing.assert_close(ep_after["max_m"], torch.tensor([0.0, 10.0]))
+    torch.testing.assert_close(ep_after["last_m"], torch.tensor([0.0, 4.0]))
+
   def test_cuda_zero_sync(self) -> None:
     if not torch.cuda.is_available():
       self.skipTest("CUDA is not available")
@@ -318,9 +376,17 @@ class FunctionalMetricProviderTest(absltest.TestCase):
     torch.cuda.set_sync_debug_mode("error")
     provider.update_metrics({"x": x})
     ep = provider.get_episode_metrics(mask)
+    ep_all = provider.get_episode_metrics()
+    per_world = provider.get_episode_metrics(reduce=False)
     provider.reset(mask)
     torch.cuda.set_sync_debug_mode(prev_mode)
     torch.testing.assert_close(ep["mean_m"], torch.tensor(2.0, device="cuda:0"))
+    torch.testing.assert_close(
+        ep_all["mean_m"], torch.tensor(4.0, device="cuda:0")
+    )
+    torch.testing.assert_close(
+        per_world["mean_m"], torch.tensor([2.0, 6.0], device="cuda:0")
+    )
 
 
 if __name__ == "__main__":
