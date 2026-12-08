@@ -188,12 +188,81 @@ class ConstantRewardProvider(reward_provider.RewardProvider):
     )
 
 
-class StaggeredTerminationChecker(termination_checker.TerminationChecker):
-  """Truncates each env when time exceeds a per-env timeout."""
+class _VectorDiscountProvider(discount_provider_module.DiscountProvider):
+  """Returns a constant discount tensor with a trailing singleton dim."""
 
-  def __init__(self, timeouts: torch.Tensor, time_feature_name: str):
+  def __init__(self, nworld: int, xpu_device: str, value: float = 0.5):
+    self._nworld = nworld
+    self._xpu_device = xpu_device
+    self._value = value
+
+  @property
+  def name(self) -> str:  # pyrefly: ignore[bad-override]
+    return "vector_discount"
+
+  def required_features_keys(self) -> set[str]:
+    return set()
+
+  def discount_spec(self) -> specs.Array:
+    return specs.Array(shape=(1,), dtype=np.float32)
+
+  def compute_discount(
+      self,
+      required_features: Mapping[str, torch.Tensor],
+      termination_state: torch.Tensor,
+  ) -> torch.Tensor:
+    _ = required_features, termination_state
+    return torch.full(
+        (self._nworld, 1),
+        self._value,
+        dtype=torch.float32,
+        device=self._xpu_device,
+    )
+
+
+class _VectorRewardProvider(reward_provider.RewardProvider):
+  """Returns per-world non-zero rewards with a trailing singleton dim."""
+
+  def __init__(self, nworld: int, xpu_device: str):
+    self._nworld = nworld
+    self._xpu_device = xpu_device
+
+  @property
+  def name(self) -> str:  # pyrefly: ignore[bad-override]
+    return "vector_reward"
+
+  def required_features_keys(self) -> set[str]:
+    return set()
+
+  def reward_spec(self) -> specs.Array:
+    return specs.Array(shape=(1,), dtype=np.float32)
+
+  def compute_reward(
+      self, required_features: Mapping[str, torch.Tensor]
+  ) -> torch.Tensor:
+    _ = required_features
+    return torch.arange(
+        1,
+        self._nworld + 1,
+        dtype=torch.float32,
+        device=self._xpu_device,
+    ).unsqueeze(-1)
+
+
+class StaggeredTerminationChecker(termination_checker.TerminationChecker):
+  """Ends each env with `result` when time exceeds a per-env timeout."""
+
+  def __init__(
+      self,
+      timeouts: torch.Tensor,
+      time_feature_name: str,
+      result: termination_checker.TerminationResult = (
+          termination_checker.TerminationResult.TRUNCATE
+      ),
+  ):
     self._timeouts = timeouts
     self._time_feature_name = time_feature_name
+    self._result = result
 
   def name(self) -> str:
     return "staggered_termination"
@@ -204,7 +273,7 @@ class StaggeredTerminationChecker(termination_checker.TerminationChecker):
     time = required_features[self._time_feature_name]
     return torch.where(
         time > self._timeouts + 1e-6,
-        termination_checker.TerminationResult.TRUNCATE,
+        self._result,
         termination_checker.TerminationResult.DO_NOT_TERMINATE,
     )
 
@@ -476,6 +545,13 @@ def _build_pendulum_env(
     loggers: Sequence[logger_module.Logger] = (),
     features_producers: Sequence[feature_producer_module.FeatureProducer] = (),
     use_default_observation_adapter: bool = False,
+    custom_reward_provider: reward_provider.RewardProvider | None = None,
+    custom_discount_provider: (
+        discount_provider_module.DiscountProvider | None
+    ) = None,
+    termination_result: termination_checker.TerminationResult = (
+        termination_checker.TerminationResult.TRUNCATE
+    ),
 ) -> environment.Environment:
   """Builds a simple pendulum environment for testing."""
   mj_spec = mujoco.MjSpec.from_string(_PENDULUM_XML)
@@ -495,12 +571,21 @@ def _build_pendulum_env(
       control_timestep=control_timestep,
   )
 
-  reward = ConstantRewardProvider(nworld=nworld, xpu_device=xpu_device)
-  discount = DefaultDiscountProvider(nworld=nworld, xpu_device=xpu_device)
+  reward = (
+      custom_reward_provider
+      if custom_reward_provider is not None
+      else ConstantRewardProvider(nworld=nworld, xpu_device=xpu_device)
+  )
+  discount = (
+      custom_discount_provider
+      if custom_discount_provider is not None
+      else DefaultDiscountProvider(nworld=nworld, xpu_device=xpu_device)
+  )
   terminations = [
       StaggeredTerminationChecker(
           timeouts=timeouts,
           time_feature_name="time",
+          result=termination_result,
       ),
   ]
   task_layer = task_layer_module.TaskLayer(
@@ -1200,6 +1285,99 @@ class WarpEnvironmentTest(parameterized.TestCase):
         atol=1e-5,
         rtol=0.0,
         check_dtype=False,
+    )
+
+  @parameterized.parameters(
+      environment.AutoResetMode.SYNC,
+      environment.AutoResetMode.NO_SYNC,
+      environment.AutoResetMode.DISABLED,
+  )
+  def test_multidim_reward_and_discount_preserve_shape(
+      self, mode: environment.AutoResetMode
+  ) -> None:
+    """Multi-dim reward/discount tensors keep shape across termination and reset."""
+    nworld = 4
+    timeouts = torch.tensor(
+        [0.04, 0.04, 0.08, 0.08], dtype=torch.float32, device=self.XPU_DEVICE
+    )
+    env = _build_pendulum_env(
+        nworld=nworld,
+        xpu_device=self.XPU_DEVICE,
+        timeouts=timeouts,
+        impl=self.IMPL,
+        auto_reset_mode=mode,
+        custom_reward_provider=_VectorRewardProvider(
+            nworld=nworld, xpu_device=self.XPU_DEVICE
+        ),
+        custom_discount_provider=_VectorDiscountProvider(
+            nworld=nworld, xpu_device=self.XPU_DEVICE, value=0.5
+        ),
+        termination_result=termination_checker.TerminationResult.TERMINATE,
+    )
+    action = {
+        "motor_ctrl": torch.zeros(
+            1, dtype=torch.float32, device=self.XPU_DEVICE
+        )
+    }
+
+    ts = env.reset()
+    self.assertEqual(ts.reward.shape, (nworld, 1))
+    self.assertEqual(ts.discount.shape, (nworld, 1))
+    torch.testing.assert_close(
+        ts.reward,
+        torch.zeros((nworld, 1), dtype=torch.float32, device=self.XPU_DEVICE),
+    )
+    torch.testing.assert_close(
+        ts.discount,
+        torch.ones((nworld, 1), dtype=torch.float32, device=self.XPU_DEVICE),
+    )
+
+    # Step 3 times (0.06s): worlds 0, 1 terminate while worlds 2, 3 continue.
+    for _ in range(3):
+      ts = env.step(action)
+    self.assertEqual(ts.reward.shape, (nworld, 1))
+    self.assertEqual(ts.discount.shape, (nworld, 1))
+    torch.testing.assert_close(
+        ts.reward,
+        torch.tensor(
+            [[1.0], [2.0], [3.0], [4.0]],
+            dtype=torch.float32,
+            device=self.XPU_DEVICE,
+        ),
+    )
+    torch.testing.assert_close(
+        ts.discount,
+        torch.tensor(
+            [[0.0], [0.0], [0.5], [0.5]],
+            dtype=torch.float32,
+            device=self.XPU_DEVICE,
+        ),
+    )
+
+    # Partial reset of terminated worlds 0, 1 (auto-reset or manual).
+    if mode is environment.AutoResetMode.DISABLED:
+      ts = env.reset_with_options(
+          options=env.default_reset_options(), env_mask=ts.last()
+      )
+    else:
+      ts = env.step(action)
+    self.assertEqual(ts.reward.shape, (nworld, 1))
+    self.assertEqual(ts.discount.shape, (nworld, 1))
+    torch.testing.assert_close(
+        ts.reward,
+        torch.tensor(
+            [[0.0], [0.0], [3.0], [4.0]],
+            dtype=torch.float32,
+            device=self.XPU_DEVICE,
+        ),
+    )
+    torch.testing.assert_close(
+        ts.discount,
+        torch.tensor(
+            [[1.0], [1.0], [0.5], [0.5]],
+            dtype=torch.float32,
+            device=self.XPU_DEVICE,
+        ),
     )
 
   def test_environment_rejects_core_observation_space_adapter(self):

@@ -357,11 +357,11 @@ class Environment(core_environment.Environment):
             self._last_timestep.step_type,
         ),
         reward=gdmr_types.tree_map(
-            lambda z, r: torch.where(env_mask, z, r),
+            lambda z, r: tensors.masked_where(env_mask, z, r),
             self._zero_reward,
             self._last_timestep.reward,
         ),
-        discount=torch.where(
+        discount=tensors.masked_where(
             env_mask,
             self._zero_discount + 1.0,
             self._last_timestep.discount,
@@ -505,7 +505,7 @@ class Environment(core_environment.Environment):
     self._last_timestep = dm_env.TimeStep(
         step_type=self._last_timestep.step_type,
         reward=reward,
-        discount=torch.where(is_terminated, 0.0, discount),
+        discount=tensors.masked_where(is_terminated, 0.0, discount),
         observation=observations,
     )
 
