@@ -117,14 +117,14 @@ def add_eval_metrics(
     success: MetricSource | None = None,
     failure: MetricSource | None = None,
     progress: MetricSource | None = None,
-    device: str | None = None,
+    feature_prefix: str | None = None,
 ) -> flat_scene.Environment:
   """Wires standard `eval/*` metrics onto `cfg.task_layer.metrics`.
 
   Only the provided signals are registered; every string feature key is
-  required and validated by `build_env()`. Passing `device="foo"` defaults any
-  omitted signal to `"foo/success"`, `"foo/failure"`, and `"foo/progress"`, all
-  three of which must exist on the built environment.
+  required and validated by `build_env()`. Passing `feature_prefix="foo"`
+  defaults any omitted signal to `"foo/success"`, `"foo/failure"`, and
+  `"foo/progress"`, all three of which must exist on the built environment.
 
   `eval/success` uses `reduce="last"` (terminal success; tasks wanting anytime
   success should add a success termination) and `eval/failure` latches via
@@ -138,30 +138,31 @@ def add_eval_metrics(
       0`, latched via `reduce="max"`).
     progress: Optional feature key or callable giving scalar progress in `[0,
       1]`. Wires both `eval/progress` and `eval/max_progress` when set.
-    device: Optional device name prefix supplying required
-      `"<device>/{success,failure,progress}"` defaults for any omitted signal.
+    feature_prefix: Optional feature-key prefix supplying required
+      `"<feature_prefix>/{success,failure,progress}"` defaults for any omitted
+      signal.
 
   Returns:
     `cfg`, with `eval/*` metrics wired into `cfg.task_layer.metrics`.
 
   Raises:
     ValueError: If `eval/success` already exists on `cfg`, or neither `success`
-      nor `device` is provided.
+      nor `feature_prefix` is provided.
   """
   metrics = cfg.task_layer.metrics
   if SUCCESS_KEY in metrics:
     raise ValueError(
         f"Config already defines {SUCCESS_KEY!r}; refusing to overwrite it."
     )
-  if success is None and device is None:
+  if success is None and feature_prefix is None:
     raise ValueError(
-        "Provide either `success` or `device` to add_eval_metrics."
+        "Provide either `success` or `feature_prefix` to add_eval_metrics."
     )
 
-  if device is not None:
-    success = f"{device}/success" if success is None else success
-    failure = f"{device}/failure" if failure is None else failure
-    progress = f"{device}/progress" if progress is None else progress
+  if feature_prefix is not None:
+    success = f"{feature_prefix}/success" if success is None else success
+    failure = f"{feature_prefix}/failure" if failure is None else failure
+    progress = f"{feature_prefix}/progress" if progress is None else progress
 
   assert success is not None
   metrics[SUCCESS_KEY] = flat_scene.Metric(

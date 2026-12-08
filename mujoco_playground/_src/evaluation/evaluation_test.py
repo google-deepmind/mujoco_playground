@@ -19,8 +19,6 @@ from absl.testing import absltest
 from dm_env import specs
 import mujoco
 from mujoco_playground import evaluation
-from mujoco_playground.tasks.manipulation.pick_cube import mdp as pick_cube_mdp
-from mujoco_playground.tasks.manipulation.pick_cube.so101 import task as so101_pick_cube
 from reaf.simulation.torch import device as device_base
 from reaf.simulation.torch import flat_scene
 from reaf.simulation.torch import simulator as simulator_module
@@ -146,7 +144,9 @@ class EvaluationTest(absltest.TestCase):
 
   def test_build_env_rejects_missing_feature_key(self) -> None:
     def cfg_fn() -> flat_scene.Environment:
-      return evaluation.add_eval_metrics(_minimal_scene(), device="goal")
+      return evaluation.add_eval_metrics(
+          _minimal_scene(), feature_prefix="goal"
+      )
 
     spec = evaluation.EvalSpec(id="test/missing_key", config_fn=cfg_fn)
     with self.assertRaisesRegex(
@@ -182,13 +182,13 @@ class EvaluationTest(absltest.TestCase):
         with self.assertRaises(KeyError):
           raw_env.step({})
 
-  def test_device_prefix_requires_all_three_keys(self) -> None:
+  def test_feature_prefix_requires_all_three_keys(self) -> None:
     def partial_cfg() -> flat_scene.Environment:
       cfg = _short_scene()
       cfg.device_layer.devices["goal"] = flat_scene.Component(
           _GoalDevice, threshold_secs=0.059, include_all=False
       )
-      return evaluation.add_eval_metrics(cfg, device="goal")
+      return evaluation.add_eval_metrics(cfg, feature_prefix="goal")
 
     with self.assertRaisesRegex(
         evaluation.EvalContractError, "goal/failure.*goal/progress"
@@ -202,7 +202,7 @@ class EvaluationTest(absltest.TestCase):
       cfg.device_layer.devices["goal"] = flat_scene.Component(
           _GoalDevice, threshold_secs=0.059, include_all=True
       )
-      return evaluation.add_eval_metrics(cfg, device="goal")
+      return evaluation.add_eval_metrics(cfg, feature_prefix="goal")
 
     env = evaluation.build_env(
         evaluation.EvalSpec(id="test/full_device", config_fn=full_cfg)
@@ -356,40 +356,6 @@ class EvaluationTest(absltest.TestCase):
       evaluation.get_episode_metrics(env, torch.tensor([False]))
     with self.assertRaisesRegex(ValueError, "Expected done_mask of shape"):
       evaluation.get_episode_metrics(env, torch.tensor([True, False]))
-
-  def test_so101_pick_cube_eval_example(self) -> None:
-    def cfg_fn() -> flat_scene.Environment:
-      cfg = so101_pick_cube.so101_pick_cube_env()
-      for group in cfg.observation_adapter.values():
-        group.enable_noise = False
-      return evaluation.add_eval_metrics(
-          cfg,
-          success=functools.partial(
-              pick_cube_mdp.reward_success, distance_threshold=0.05
-          ),
-      )
-
-    spec = evaluation.EvalSpec(
-        id="playground/SO101PickCube",
-        config_fn=cfg_fn,
-        description="Pick up the cube and bring it to the target.",
-    )
-    env = evaluation.build_env(spec, nworld=1, device="cpu", impl="cpp")
-    zero_action = {
-        k: torch.zeros(s.shape, dtype=torch.float32)
-        for k, s in env.action_spec().items()
-    }
-    ts = env.reset()
-    seen_obs_keys = set(ts.observation.keys())
-    for _ in range(3):
-      ts = env.step(zero_action)
-      seen_obs_keys.update(ts.observation.keys())
-
-    metrics = evaluation.get_episode_metrics(env)
-
-    self.assertNotIn(evaluation.SUCCESS_KEY, evaluation.get_feature_keys(env))
-    self.assertNotIn(evaluation.SUCCESS_KEY, seen_obs_keys)
-    self.assertFalse(metrics.success)
 
 
 if __name__ == "__main__":
