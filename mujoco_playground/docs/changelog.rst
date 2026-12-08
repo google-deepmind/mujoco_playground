@@ -8,6 +8,8 @@ MuJoCo Playground follows `MuJoCo's semantic versioning
 Upcoming Version (not yet released)
 -----------------------------------
 
+- Added ``mujoco_playground.evaluation`` loop-agnostic evaluation contract backed by ``TaskLayer.metrics``
+  (``eval/success``, ``eval/failure``, ``eval/progress``, ``eval/max_progress``).
 - Added Dyna Robotics Taku mobile manipulator simulation model (``robots/dyna_taku``).
 - Replaced ``dm-tree`` with ``gdm_robotics.interfaces.types.tree_map`` (backed by ``optree``) to remove the
   transitive ``dm-tree`` dependency and added Python 3.15 support.
