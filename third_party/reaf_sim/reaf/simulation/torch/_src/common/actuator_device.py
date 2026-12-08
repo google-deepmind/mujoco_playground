@@ -15,6 +15,7 @@
 """Entities for actuated robots."""
 
 from collections.abc import Mapping
+from collections.abc import Sequence
 from typing import Any
 from typing import override
 
@@ -36,6 +37,7 @@ class ActuatorDevice(device.Device):
       *,
       targets: list[str],
       measurements: list[str] | None = None,
+      privileged_measurements: Sequence[str] = (),
       home_ctrl: torch.Tensor | list[float] | None = None,
   ):
     """Initialize runtime control logic.
@@ -48,8 +50,11 @@ class ActuatorDevice(device.Device):
         "joint_vel", "joint_range", "actuator_force", "actuator_length",
         "actuator_velocity", "act", "tendon_length", "tendon_velocity", "ctrl",
         "home_ctrl". Default: [].
+      privileged_measurements: Measurement names to copy under
+        `privileged/<name>/<field>` before substep processors run.
       home_ctrl: Default home control values.
     """
+    super().__init__(privileged_measurements=privileged_measurements)
     self._name = name
     self._xpu_device = xpu_device
     self._target_names = targets

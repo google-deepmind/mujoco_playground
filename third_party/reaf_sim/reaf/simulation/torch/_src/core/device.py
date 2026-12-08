@@ -15,6 +15,7 @@
 
 import abc
 from collections.abc import Mapping
+from collections.abc import Sequence
 
 from dm_env import specs
 import mujoco
@@ -24,6 +25,22 @@ import torch
 
 class Device(abc.ABC):
   """A REAF Device representing a simulation participant."""
+
+  _privileged_measurements: tuple[str, ...] = ()
+
+  def __init__(self, *, privileged_measurements: Sequence[str] = ()):
+    if isinstance(privileged_measurements, str):
+      raise TypeError(
+          "privileged_measurements must be a sequence of names, not str."
+      )
+    self._privileged_measurements = tuple(privileged_measurements)
+
+  def privileged_measurements_keys(self) -> Sequence[str]:
+    """Measurement keys to copy under `privileged/<key>` before processors run."""
+    return tuple(
+        k if "/" in k else f"{self.name}/{k}"
+        for k in self._privileged_measurements
+    )
 
   def configure_spec(
       self,

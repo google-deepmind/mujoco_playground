@@ -70,6 +70,33 @@ steps per control step. Commands and measurements are processed at the physics f
   and ``on_begin_stepping`` and, by convention, not in ``process_measurements``. Substep measurements are zero-copy
   views of simulator or device state, so processors must not modify them in place, and must copy them into their own
   buffers to keep them (e.g. as a history).
+- Coupled command/measurement processors (e.g. :class:`~reaf.simulation.torch.EncoderBias`): Implement both interfaces
+  and are registered under ``flat_scene.DeviceLayer.command_measurement_processors`` so they sit at the physical device
+  boundary (last on commands, first on measurements).
+- Privileged pre-processor measurements: Pass ``privileged_measurements=["joint_pos", ...]`` to
+  :class:`~reaf.simulation.torch.ActuatorDevice` or :class:`~reaf.simulation.torch.ArticulatedDevice` (or override
+  :meth:`~reaf.simulation.torch.Device.privileged_measurements_keys` on a custom device) to preserve clean pre-processor
+  readings under ``privileged/<device>/<field>``.
+
+Modeling hardware imperfections & privileged critic state
+---------------------------------------------------------
+
+The canonical pattern for sim-to-real asymmetric actor-critic is to model robot hardware imperfections in the
+``DeviceLayer`` rather than in the ``TaskLayer``:
+
+1. **Keep hardware realism on canonical keys**: Put sensor noise, readout delay, encoder zero-offset bias
+   (:class:`~reaf.simulation.torch.EncoderBias`), and actuator latency
+   (:class:`~reaf.simulation.torch.StochasticSubstepCommands`) in ``DeviceLayer`` processors so the actor consumes the
+   same canonical keys (e.g. ``robot/joint_pos``) in simulation and on hardware, keeping ``TaskLayer`` identical
+   across sim and real.
+2. **Expose clean state for critics and rewards**: Pass ``privileged_measurements=["joint_pos", ...]`` on the device so
+   ``DeviceLayer`` snapshots raw pre-processor readings under ``privileged/<device>/<field>`` before substep processors
+   run. Point critic observations and reward terms at ``privileged/...`` while keeping actor observations on the
+   canonical keys.
+3. **Deployment stripping**: :func:`~reaf.simulation.torch.flat_scene.make_deployment_config` removes
+   ``privileged_measurements`` from devices and drops any ``DeviceLayer`` processors marked with ``.mark_privileged()``
+   (only mark processors that exist solely to feed privileged critic/reward signals — leave hardware-mimicking processors
+   such as latency and encoder bias unmarked).
 
 Built-in devices
 ----------------

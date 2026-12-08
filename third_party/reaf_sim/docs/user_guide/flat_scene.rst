@@ -102,6 +102,8 @@ Building an Environment
   single-world simulation:
 
   - Drops training-only rewards, metrics, and terminations.
+  - Drops ``privileged_measurements`` from devices and any feature producers or ``DeviceLayer`` processors marked with
+    ``.mark_privileged()``.
   - Disables observation noise across observation groups.
   - Sets ``sim.nworld = 1``.
 

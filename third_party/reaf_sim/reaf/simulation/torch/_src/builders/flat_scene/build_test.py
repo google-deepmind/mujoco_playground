@@ -19,8 +19,12 @@ import mujoco
 from reaf.simulation.torch._src.builders import config as builders_config
 from reaf.simulation.torch._src.builders.flat_scene import build
 from reaf.simulation.torch._src.builders.flat_scene import config
+from reaf.simulation.torch._src.common import actuator_device
+from reaf.simulation.torch._src.common import articulated_device
 from reaf.simulation.torch._src.common import clock_device
 from reaf.simulation.torch._src.common import curriculum
+from reaf.simulation.torch._src.common import noise
+from reaf.simulation.torch._src.common import processors
 from reaf.simulation.torch._src.core import environment
 from reaf.simulation.torch._src.core import mujoco_types
 import torch
@@ -358,6 +362,33 @@ class MakeDeploymentConfigTest(absltest.TestCase):
     obs = config.Obs(lambda features: None)
     return config.Environment(
         base_scene=base_spec,
+        device_layer=config.DeviceLayer(
+            devices={
+                "robot": config.Component(
+                    actuator_device.ActuatorDevice,
+                    targets=["a0"],
+                    measurements=["joint_pos"],
+                    privileged_measurements=["joint_pos"],
+                ),
+                # Unpicklable MjSpec ensures make_deployment_config does not
+                # deepcopy device_layer payloads.
+                "with_spec": config.Component(
+                    lambda spec: spec, spec=mujoco.MjSpec()
+                ),
+            },
+            command_processors={
+                "cmd_proc": config.Component(object),
+                "priv_cmd_proc": config.Component(object).mark_privileged(),
+            },
+            substep_measurement_processors={
+                "meas_proc": config.Component(object),
+                "priv_meas_proc": config.Component(object).mark_privileged(),
+            },
+            command_measurement_processors={
+                "io_proc": config.Component(object),
+                "priv_io_proc": config.Component(object).mark_privileged(),
+            },
+        ),
         task_layer=config.TaskLayer(
             rewards={"reach": config.Reward(lambda f: None)},
             reward_provider=config.Component(object),
@@ -401,6 +432,21 @@ class MakeDeploymentConfigTest(absltest.TestCase):
     # Only the groups the policy consumes survive, without their noise.
     self.assertEqual(list(deploy_config.observation_adapter), ["policy"])
     self.assertFalse(deploy_config.observation_adapter["policy"].enable_noise)
+    self.assertNotIn(
+        "privileged_measurements",
+        deploy_config.device_layer.devices["robot"].runtime_params,
+    )
+    self.assertEqual(
+        list(deploy_config.device_layer.command_processors), ["cmd_proc"]
+    )
+    self.assertEqual(
+        list(deploy_config.device_layer.substep_measurement_processors),
+        ["meas_proc"],
+    )
+    self.assertEqual(
+        list(deploy_config.device_layer.command_measurement_processors),
+        ["io_proc"],
+    )
 
   def test_leaves_the_training_config_alone(self):
     env_config = self._training_config()
@@ -418,6 +464,24 @@ class MakeDeploymentConfigTest(absltest.TestCase):
     )
     self.assertEqual(env_config.sim.nworld, 4096)
     self.assertTrue(env_config.observation_adapter["policy"].enable_noise)
+    self.assertEqual(
+        env_config.device_layer.devices["robot"].runtime_params[
+            "privileged_measurements"
+        ],
+        ["joint_pos"],
+    )
+    self.assertEqual(
+        list(env_config.device_layer.command_processors),
+        ["cmd_proc", "priv_cmd_proc"],
+    )
+    self.assertEqual(
+        list(env_config.device_layer.substep_measurement_processors),
+        ["meas_proc", "priv_meas_proc"],
+    )
+    self.assertEqual(
+        list(env_config.device_layer.command_measurement_processors),
+        ["io_proc", "priv_io_proc"],
+    )
 
 
 class ConfigTest(absltest.TestCase):
@@ -519,6 +583,230 @@ class ConfigTest(absltest.TestCase):
               base_scene=mujoco.MjSpec(),
               sim=builders_config.Sim(xpu_device="cpu", impl="cpp"),
               observation_adapter={"policy": config.ObsGroup(terms={"o": obs})},
+          )
+      )
+
+  def _single_joint_spec(self) -> mujoco.MjSpec:
+    return mujoco.MjSpec.from_string("""
+    <mujoco>
+      <worldbody>
+        <body name="link">
+          <joint name="j0" type="hinge" axis="0 0 1"/>
+          <geom type="capsule" size="0.05 0.2"/>
+        </body>
+      </worldbody>
+      <actuator>
+        <position name="a0" joint="j0" kp="10"/>
+      </actuator>
+    </mujoco>
+    """)
+
+  def test_privileged_measurements(self):
+    offset = 0.05
+    device_layer = build.build_device_layer(
+        config.Environment(
+            base_scene=self._single_joint_spec(),
+            device_layer=config.DeviceLayer(
+                devices={
+                    "robot": config.Component(
+                        actuator_device.ActuatorDevice,
+                        targets=["a0"],
+                        measurements=["joint_pos", "joint_vel"],
+                        privileged_measurements=["joint_pos"],
+                    ),
+                },
+                substep_measurement_processors={
+                    "bias": config.Component(
+                        processors.StochasticSubstepMeasurements,
+                        keys="robot/joint_pos",
+                        bias=noise.uniform(offset, offset),
+                    ),
+                },
+            ),
+            sim=builders_config.Sim(
+                xpu_device="cpu",
+                impl="cpp",
+                nworld=1,
+                control_timestep=0.02,
+                simulation_timestep=0.002,
+            ),
+        )
+    )
+    self.assertIn(
+        "privileged/robot/joint_pos", device_layer.measurements_spec()
+    )
+    self.assertNotIn(
+        "privileged/robot/joint_vel", device_layer.measurements_spec()
+    )
+
+    meas = device_layer.begin_stepping()
+    torch.testing.assert_close(
+        meas["robot/joint_pos"].float(),
+        meas["privileged/robot/joint_pos"].float() + offset,
+        atol=1e-5,
+        rtol=1e-5,
+    )
+
+    meas = device_layer.step({"robot/ctrl": torch.full((1, 1), 0.3)})
+    torch.testing.assert_close(
+        meas["robot/joint_pos"].float(),
+        meas["privileged/robot/joint_pos"].float() + offset,
+        atol=1e-5,
+        rtol=1e-5,
+    )
+
+  def test_command_measurement_processors(self):
+    bias_val = 0.05
+    init_calls = []
+
+    class _CountingEncoderBias(processors.EncoderBias):
+
+      def initialize(self, simulator):
+        init_calls.append(simulator)
+        super().initialize(simulator)
+
+    device_layer = build.build_device_layer(
+        config.Environment(
+            base_scene=self._single_joint_spec(),
+            device_layer=config.DeviceLayer(
+                devices={
+                    "robot": config.Component(
+                        actuator_device.ActuatorDevice,
+                        targets=["a0"],
+                        measurements=["joint_pos"],
+                    ),
+                },
+                command_processors={
+                    "cmd_scale": config.Component(
+                        processors.StochasticSubstepCommands,
+                        keys="robot/ctrl",
+                        bias=noise.uniform(2.0, 2.0, op="scale"),
+                    ),
+                },
+                substep_measurement_processors={
+                    "meas_scale": config.Component(
+                        processors.StochasticSubstepMeasurements,
+                        keys="robot/joint_pos",
+                        bias=noise.uniform(2.0, 2.0, op="scale"),
+                    ),
+                },
+                command_measurement_processors={
+                    "encoder_bias": config.Component(
+                        _CountingEncoderBias,
+                        measurement_key="robot/joint_pos",
+                        command_key="robot/ctrl",
+                        bias=noise.uniform(bias_val, bias_val),
+                    ),
+                },
+            ),
+            sim=builders_config.Sim(
+                xpu_device="cpu",
+                impl="cpp",
+                nworld=1,
+                control_timestep=0.02,
+                simulation_timestep=0.002,
+            ),
+        )
+    )
+    self.assertLen(init_calls, 1)
+    self.assertIn("privileged/encoder_bias", device_layer.measurements_spec())
+
+    meas = device_layer.begin_stepping()
+    torch.testing.assert_close(
+        meas["robot/joint_pos"].float(),
+        2.0 * (device_layer.sim.data.qpos.float() + bias_val),
+        atol=1e-5,
+        rtol=1e-5,
+    )
+    torch.testing.assert_close(
+        meas["privileged/encoder_bias"], torch.full((1, 1), bias_val)
+    )
+
+    cmd = torch.full((1, 1), 0.3)
+    meas = device_layer.step({"robot/ctrl": cmd})
+    torch.testing.assert_close(
+        device_layer.sim.data.ctrl.float(),
+        2.0 * cmd - bias_val,
+        atol=1e-5,
+        rtol=1e-5,
+    )
+    torch.testing.assert_close(
+        meas["robot/joint_pos"].float(),
+        2.0 * (device_layer.sim.data.qpos.float() + bias_val),
+        atol=1e-5,
+        rtol=1e-5,
+    )
+
+  def test_privileged_measurements_articulated_and_validation(self):
+    device_layer = build.build_device_layer(
+        config.Environment(
+            base_scene=self._single_joint_spec(),
+            device_layer=config.DeviceLayer(
+                devices={
+                    "robot": config.Component(
+                        articulated_device.ArticulatedDevice,
+                        joint_names=["j0"],
+                        measurements=["joint_pos"],
+                        privileged_measurements=["joint_pos"],
+                    ),
+                },
+            ),
+            sim=builders_config.Sim(xpu_device="cpu", impl="cpp", nworld=1),
+        )
+    )
+    self.assertIn(
+        "privileged/robot/joint_pos", device_layer.measurements_spec()
+    )
+
+    with self.assertRaises(ValueError):
+      build.build_device_layer(
+          config.Environment(
+              base_scene=self._single_joint_spec(),
+              device_layer=config.DeviceLayer(
+                  devices={
+                      "robot": config.Component(
+                          articulated_device.ArticulatedDevice,
+                          joint_names=["j0"],
+                          measurements=["joint_pos"],
+                          privileged_measurements=["missing"],
+                      ),
+                  },
+              ),
+              sim=builders_config.Sim(xpu_device="cpu", impl="cpp", nworld=1),
+          )
+      )
+
+    with self.assertRaises(TypeError):
+      articulated_device.ArticulatedDevice(
+          name="robot",
+          joint_names=["j0"],
+          measurements=["joint_pos"],
+          privileged_measurements="joint_pos",
+      )
+
+  def test_command_measurement_processors_rejects_single_interface_processor(
+      self,
+  ):
+    with self.assertRaisesRegex(TypeError, "SubstepCommandsProcessor"):
+      build.build_device_layer(
+          config.Environment(
+              base_scene=self._single_joint_spec(),
+              device_layer=config.DeviceLayer(
+                  devices={
+                      "robot": config.Component(
+                          actuator_device.ActuatorDevice,
+                          targets=["a0"],
+                          measurements=["joint_pos"],
+                      ),
+                  },
+                  command_measurement_processors={
+                      "bad": config.Component(
+                          processors.StochasticSubstepCommands,
+                          keys="robot/ctrl",
+                      ),
+                  },
+              ),
+              sim=builders_config.Sim(xpu_device="cpu", impl="cpp", nworld=1),
           )
       )
 

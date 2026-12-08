@@ -17,6 +17,7 @@
 from collections.abc import Mapping
 from collections.abc import Sequence
 import copy
+import dataclasses
 import inspect
 from typing import Any
 
@@ -35,6 +36,8 @@ from reaf.simulation.torch._src.common import timeout_termination_checker
 from reaf.simulation.torch._src.core import device_layer as device_layer_module
 from reaf.simulation.torch._src.core import environment
 from reaf.simulation.torch._src.core import simulator as simulator_module
+from reaf.simulation.torch._src.core import substep_commands_processor
+from reaf.simulation.torch._src.core import substep_measurements_processor
 from reaf.simulation.torch._src.core import task_layer as task_layer_module
 from reaf.simulation.torch._src.core import types
 import torch
@@ -162,16 +165,49 @@ def make_deployment_config(
     term_group.enable_noise = False
     observation_adapter[group] = term_group
 
-  task_layer.feature_producers = {
-      k: c for k, c in task_layer.feature_producers.items() if not c.privileged
-  }
+  def _drop_privileged(
+      components: Mapping[str, config.Component],
+  ) -> dict[str, config.Component]:
+    return {k: c for k, c in components.items() if not c.privileged}
+
+  def _drop_privileged_measurements(c: config.Component) -> config.Component:
+    if "privileged_measurements" not in c.runtime_params:
+      return c
+    out = copy.copy(c)
+    out.runtime_params = {
+        k: v
+        for k, v in c.runtime_params.items()
+        if k != "privileged_measurements"
+    }
+    return out
+
+  task_layer.feature_producers = _drop_privileged(task_layer.feature_producers)
+
+  # Shallow-copy `device_layer` rather than `copy.deepcopy` because device
+  # components may hold unpicklable objects such as `mujoco.MjSpec`.
+  device_layer = dataclasses.replace(
+      env_config.device_layer,
+      devices={
+          k: _drop_privileged_measurements(c)
+          for k, c in env_config.device_layer.devices.items()
+      },
+      command_processors=_drop_privileged(
+          env_config.device_layer.command_processors
+      ),
+      substep_measurement_processors=_drop_privileged(
+          env_config.device_layer.substep_measurement_processors
+      ),
+      command_measurement_processors=_drop_privileged(
+          env_config.device_layer.command_measurement_processors
+      ),
+  )
 
   sim = copy.deepcopy(env_config.sim)
   sim.nworld = 1
 
   return config.Environment(
       base_scene=env_config.base_scene,
-      device_layer=env_config.device_layer,
+      device_layer=device_layer,
       task_layer=task_layer,
       action_space_adapter=env_config.action_space_adapter,
       observation_adapter=observation_adapter,
@@ -231,34 +267,52 @@ def build_device_layer(
 
     mj_spec = dev.configure_spec(mj_spec, **component.build_params)
 
-  # Instantiate substep commands processors (sim only)
-  substep_commands_processors = []
-  for name, c in env_config.device_layer.command_processors.items():
-    processor = _instantiate_component(
-        c.component_type,
-        c.runtime_params,
-        nworld=nworld,
-        xpu_device=xpu_device,
-        simulation_timestep=env_config.sim.simulation_timestep,
-        name=name,
-    )
-    substep_commands_processors.append(processor)
+  def _instantiate_processors(
+      components: Mapping[str, config.Component],
+  ):
+    return [
+        _instantiate_component(
+            c.component_type,
+            c.runtime_params,
+            nworld=nworld,
+            xpu_device=xpu_device,
+            simulation_timestep=env_config.sim.simulation_timestep,
+            name=name,
+        )
+        for name, c in components.items()
+    ]
 
-  # Instantiate substep measurements processors (sim only)
-  substep_measurements_processors = []
-  for (
-      name,
-      c,
-  ) in env_config.device_layer.substep_measurement_processors.items():
-    processor = _instantiate_component(
-        c.component_type,
-        c.runtime_params,
-        nworld=nworld,
-        xpu_device=xpu_device,
-        simulation_timestep=env_config.sim.simulation_timestep,
-        name=name,
-    )
-    substep_measurements_processors.append(processor)
+  substep_commands_processors = _instantiate_processors(
+      env_config.device_layer.command_processors
+  )
+  substep_measurements_processors = _instantiate_processors(
+      env_config.device_layer.substep_measurement_processors
+  )
+  coupled_processors = _instantiate_processors(
+      env_config.device_layer.command_measurement_processors
+  )
+  required_types = (
+      substep_commands_processor.SubstepCommandsProcessor,
+      substep_measurements_processor.SubstepMeasurementsProcessor,
+  )
+  for name, processor in zip(
+      env_config.device_layer.command_measurement_processors, coupled_processors
+  ):
+    if not all(isinstance(processor, t) for t in required_types):
+      raise TypeError(
+          f"command_measurement_processors[{name!r}]"
+          f" ({type(processor).__name__}) must inherit from both"
+          " SubstepCommandsProcessor and SubstepMeasurementsProcessor."
+      )
+
+  substep_commands_processors = [
+      *substep_commands_processors,
+      *coupled_processors,
+  ]
+  substep_measurements_processors = [
+      *reversed(coupled_processors),
+      *substep_measurements_processors,
+  ]
 
   # Create Simulator (compiles MjModel, allocates MjData and backend buffers)
   simulator = simulator_module.Simulator(

@@ -276,8 +276,10 @@ class StochasticSubstepMeasurements(
   * ``delay`` — optional ``(min_seconds, max_seconds)`` tuple converted to
     substep lags using ``simulation_timestep``.
 
-  For asymmetric actor-critic setups, prefer to apply noise in the observation
-  terms for the policy only.
+  For asymmetric actor-critic setups, apply hardware sensor noise, bias, and
+  delay here in the ``DeviceLayer`` and pass ``privileged_measurements`` on the
+  device (e.g. ``ActuatorDevice``, ``ArticulatedDevice``) so critics and rewards
+  read clean pre-processor values under ``privileged/<device>/<field>``.
   """
 
   def __init__(
@@ -474,6 +476,119 @@ class StochasticSubstepMeasurements(
     if sample is not None:
       value = noise_lib.apply_noise(value, sample, self._noise_ops[key])
     return value
+
+
+class EncoderBias(
+    substep_commands_processor.SubstepCommandsProcessor,
+    substep_measurements_processor.SubstepMeasurementsProcessor,
+):
+  """Coupled per-episode joint encoder zero-offset bias on measurements and commands.
+
+  Models physical encoder calibration error ``b``:
+  * Measurements: ``q_meas = q_true + b`` on ``measurement_key``.
+  * Commands: ``ctrl_true = ctrl_cmd - b`` on ``command_key``.
+  * Privileged readout: exposes ``b`` at ``privileged/<name>``.
+  """
+
+  def __init__(
+      self,
+      name: str = "encoder_bias",
+      *,
+      measurement_key: str,
+      command_key: str,
+      bias: noise_lib.Noise,
+      xpu_device: str = "cpu",
+  ):
+    op = noise_lib.resolve_op(bias)
+    if op != "add":
+      raise ValueError(
+          f"EncoderBias requires an additive bias distribution, got op={op!r}."
+      )
+    self._name = name
+    self._measurement_key = measurement_key
+    self._command_key = command_key
+    self._bias_key = f"privileged/{name}"
+    self._xpu_device = xpu_device
+    self._sampler = noise_lib.build_sampler(bias, xpu_device)
+    self._bias: torch.Tensor | None = None
+
+  @property
+  def name(self) -> str:
+    return self._name
+
+  def on_begin_stepping(
+      self,
+      simulator: simulator_module.Simulator,
+      measurements: Mapping[str, torch.Tensor],
+      env_mask: torch.Tensor | None = None,
+  ) -> None:
+    del simulator, env_mask
+    if self._bias is None:
+      self._bias = noise_lib.sample_bias(
+          self._sampler,
+          "add",
+          tuple(measurements[self._measurement_key].shape),
+          torch.float32,
+          self._xpu_device,
+      )
+
+  def reset(self, env_mask: torch.Tensor | None = None) -> None:
+    if self._bias is None:
+      return
+    new_bias = noise_lib.sample_bias(
+        self._sampler,
+        "add",
+        tuple(self._bias.shape),
+        self._bias.dtype,
+        self._xpu_device,
+    )
+    tensors.masked_fill(self._bias, env_mask, new_bias)
+
+  def produced_substep_commands_keys(self) -> set[str]:
+    return {self._command_key}
+
+  def consumed_substep_commands_spec(self) -> Mapping[str, specs.Array]:
+    return {self._command_key: specs.Array(shape=(), dtype=float)}
+
+  def process_substep_commands(
+      self,
+      simulator: simulator_module.Simulator,
+      substep_commands: MutableMapping[str, torch.Tensor],
+  ) -> None:
+    del simulator
+    if self._bias is None:
+      raise RuntimeError("EncoderBias requires on_begin_stepping() before use.")
+    cmd = substep_commands[self._command_key]
+    if cmd.shape != self._bias.shape:
+      raise ValueError(
+          f"Command {self._command_key!r} shape {tuple(cmd.shape)} does not"
+          f" match measurement {self._measurement_key!r} shape"
+          f" {tuple(self._bias.shape)}."
+      )
+    substep_commands[self._command_key] = cmd - self._bias
+
+  def consumed_substep_measurements_keys(self) -> set[str]:
+    return {self._measurement_key}
+
+  def produced_substep_measurements_spec(self) -> Mapping[str, specs.Array]:
+    placeholder = specs.Array(shape=(), dtype=float)
+    return {
+        self._measurement_key: placeholder,
+        self._bias_key: placeholder,
+    }
+
+  def process_measurements(
+      self,
+      simulator: simulator_module.Simulator,
+      measurements: MutableMapping[str, torch.Tensor],
+  ) -> None:
+    del simulator
+    if self._bias is None:
+      raise RuntimeError("EncoderBias requires on_begin_stepping() before use.")
+    measurements[self._measurement_key] = (
+        measurements[self._measurement_key] + self._bias
+    )
+    measurements[self._bias_key] = self._bias
 
 
 class TransformActions(commands_processor.CommandsProcessor):

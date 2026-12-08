@@ -363,6 +363,9 @@ class TaskLayer:
   termination_checkers: dict[str, Component] = field(default_factory=dict)
   command_processors: dict[str, Component] = field(default_factory=dict)
   feature_producers: dict[str, Component] = field(default_factory=dict)
+  # Coupled components implementing both CommandsProcessor and FeatureProducer
+  # (e.g. ActionHistory). Placed first in both chains: before command_processors
+  # and before feature_producers.
   command_feature_producers: dict[str, Component] = field(default_factory=dict)
 
 
@@ -373,6 +376,12 @@ class DeviceLayer:
   devices: dict[str, Component] = field(default_factory=dict)
   command_processors: dict[str, Component] = field(default_factory=dict)
   substep_measurement_processors: dict[str, Component] = field(
+      default_factory=dict
+  )
+  # Coupled processors implementing both SubstepCommandsProcessor and
+  # SubstepMeasurementsProcessor (e.g. EncoderBias). Placed at the device
+  # boundary: last on commands and first on measurements.
+  command_measurement_processors: dict[str, Component] = field(
       default_factory=dict
   )
 

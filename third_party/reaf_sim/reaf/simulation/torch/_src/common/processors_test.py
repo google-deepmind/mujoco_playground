@@ -765,5 +765,63 @@ class DeltaActionsTest(absltest.TestCase):
     torch.testing.assert_close(graph_step2, eager_step2)
 
 
+class EncoderBiasTest(absltest.TestCase):
+
+  def test_coupled_measurement_command_reset_and_autograd(self):
+    torch.manual_seed(7)
+    proc = processors.EncoderBias(
+        name="encoder_bias",
+        measurement_key="robot/joint_pos",
+        command_key="robot/ctrl",
+        bias=noise.uniform(-0.05, 0.05),
+        xpu_device="cpu",
+    )
+    q = torch.full((4, 3), 0.25)
+    with self.assertRaisesRegex(RuntimeError, "on_begin_stepping"):
+      proc.process_measurements(_M, {"robot/joint_pos": q})
+    with self.assertRaisesRegex(RuntimeError, "on_begin_stepping"):
+      proc.process_substep_commands(_M, {"robot/ctrl": q})
+
+    proc.on_begin_stepping(_M, {"robot/joint_pos": q})
+    meas = {"robot/joint_pos": q}
+    proc.process_measurements(_M, meas)
+    bias_buf = meas["privileged/encoder_bias"]
+    bias0 = bias_buf.clone()
+    ptr_bias = bias_buf.data_ptr()
+    torch.testing.assert_close(meas["robot/joint_pos"], q + bias0)
+
+    cmd = {"robot/ctrl": q}
+    proc.process_substep_commands(_M, cmd)
+    torch.testing.assert_close(cmd["robot/ctrl"], q - bias0)
+
+    with self.assertRaisesRegex(ValueError, "shape"):
+      proc.process_substep_commands(_M, {"robot/ctrl": torch.zeros(4, 2)})
+
+    # Partial reset updates only masked worlds in place.
+    mask = torch.tensor([True, False, True, False])
+    proc.reset(mask)
+    self.assertEqual(bias_buf.data_ptr(), ptr_bias)
+    torch.testing.assert_close(bias_buf[~mask], bias0[~mask])
+    self.assertFalse(torch.allclose(bias_buf[mask], bias0[mask]))
+
+    # Autograd propagates gradients cleanly.
+    ctrl_grad = q.clone().requires_grad_(True)
+    cmd_grad = {"robot/ctrl": ctrl_grad}
+    proc.process_substep_commands(_M, cmd_grad)
+    torch.testing.assert_close(cmd_grad["robot/ctrl"].detach(), q - bias_buf)
+    cmd_grad["robot/ctrl"].sum().backward()
+    assert ctrl_grad.grad is not None
+    torch.testing.assert_close(ctrl_grad.grad, torch.ones_like(q))
+
+  def test_rejects_non_additive_bias(self):
+    with self.assertRaisesRegex(ValueError, "additive"):
+      processors.EncoderBias(
+          measurement_key="robot/joint_pos",
+          command_key="robot/ctrl",
+          bias=noise.uniform(0.9, 1.1, op="scale"),
+          xpu_device="cpu",
+      )
+
+
 if __name__ == "__main__":
   absltest.main()

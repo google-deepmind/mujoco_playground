@@ -15,6 +15,7 @@
 """Entity for articulated robots (kinematic tree state)."""
 
 from collections.abc import Mapping
+from collections.abc import Sequence
 from typing import override
 
 from dm_env import specs
@@ -33,11 +34,13 @@ class ArticulatedDevice(device.Device):
       nworld: int = 1,
       xpu_device: str = "cuda:0",
       measurements: list[str] | None = None,
+      privileged_measurements: Sequence[str] = (),
       home_qpos: torch.Tensor | list[float] | None = None,
       home_qvel: torch.Tensor | list[float] | None = None,
       joint_names: list[str] | None = None,
   ):
     del nworld
+    super().__init__(privileged_measurements=privileged_measurements)
     self._name = name
     self._xpu_device = xpu_device
     self._measurements = measurements or []
