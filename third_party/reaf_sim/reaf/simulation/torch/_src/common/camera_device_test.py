@@ -15,8 +15,6 @@
 
 """Tests for camera_device."""
 
-import unittest
-
 from absl.testing import absltest
 from absl.testing import parameterized
 import mujoco
@@ -417,10 +415,7 @@ class CameraDeviceTest(parameterized.TestCase):
     self.assertGreater(m2["cam_red_rgb"][1].sum().item(), 0)
     self.assertGreater(m2["cam_red_depth"][1].sum().item(), 0)
 
-  @unittest.skip(
-      "TODO(b/586116402): Enable once mujoco_warp PR #1784 is imported."
-  )
-  def test_optix_backend_uncaptured_render(self):
+  def test_optix_backend_render(self):
     sim = simulator_module.Simulator(
         mj_spec=mujoco.MjSpec.from_string(_PENDULUM),
         nworld=1,
@@ -439,7 +434,10 @@ class CameraDeviceTest(parameterized.TestCase):
     self.assertEqual(
         cam_device.get_measurements(sim)["cam_rgb"].shape, (1, 32, 32, 3)
     )
-    self.assertIsNone(cam_device._render_graph)
+    if cam_device._render_context.backend == "optix":
+      self.assertIsNone(cam_device._render_graph)
+    elif _DEVICE != "cpu":
+      self.assertIsNotNone(cam_device._render_graph)
 
 
 class CamNamesToMaskTest(parameterized.TestCase):

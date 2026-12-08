@@ -84,17 +84,12 @@ class CameraDevice(device.Device):
 
     # Filter out params added by build system that RenderContext doesn't accept.
     render_context_kwargs.pop('xpu_device', None)
-    # TODO(b/586116402): Remove the `if` guard once mujoco_warp with OptiX
-    # support (PR #1784) is imported and `create_render_context` accepts
-    # `backend`.
-    if backend != 'warp':
-      render_context_kwargs['backend'] = backend
+    render_context_kwargs['backend'] = backend
 
     self._render_rate_hz = render_rate_hz
     self._depth_scale = depth_scale
     self._depth_dtype = depth_dtype
     self._name = name or 'CameraDevice' + str(id(self))
-    self._backend = backend
     self._render_context_kwargs = render_context_kwargs or {}
     self._output_name_prefix = output_name_prefix or ''
     self._rgb_output_name_suffix = rgb_output_name_suffix
@@ -275,7 +270,7 @@ class CameraDevice(device.Device):
         # Note: the optix backend currently does not support graph capture.
         ctx = (
             wp.ScopedCapture(device=self._wp_device)
-            if self._backend != 'optix'
+            if self._render_context.backend != 'optix'
             else contextlib.nullcontext()
         )
         with ctx as capture:
