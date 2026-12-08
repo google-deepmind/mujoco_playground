@@ -33,10 +33,12 @@ MultiAssetDevice cannot:
 TODO(b/521643407): Support mjGEOM_HFIELD assets on static bodies.
 """
 
+from collections.abc import Mapping
 from collections.abc import Sequence
 import dataclasses
 from typing import Any
 
+from dm_env import specs
 import mujoco
 import numpy as np
 from reaf.simulation.torch._src.core import device
@@ -183,6 +185,16 @@ class MultiAssetDevice(device.Device):
   @property
   def name(self) -> str:
     return self._name
+
+  def substep_measurements_spec(self) -> Mapping[str, specs.Array]:
+    return {f"{self._name}/asset_index": specs.Array(shape=(), dtype=np.int64)}
+
+  def get_measurements(
+      self, simulator: simulator_module.Simulator
+  ) -> Mapping[str, torch.Tensor]:
+    del simulator
+    assert self._asset_index is not None
+    return {f"{self._name}/asset_index": self._asset_index}
 
   def configure_spec(
       self,
