@@ -1357,7 +1357,8 @@ class WarpEnvironmentTest(parameterized.TestCase):
     # Partial reset of terminated worlds 0, 1 (auto-reset or manual).
     if mode is environment.AutoResetMode.DISABLED:
       ts = env.reset_with_options(
-          options=env.default_reset_options(), env_mask=ts.last()
+          options=env.default_reset_options(),
+          env_mask=ts.last(),  # pyrefly: ignore[bad-argument-type]
       )
     else:
       ts = env.step(action)
