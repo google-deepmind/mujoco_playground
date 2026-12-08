@@ -14,6 +14,7 @@
 """Free-floating and mocap entities for reaf-sim."""
 
 from collections.abc import Mapping
+from collections.abc import Sequence
 from typing import Union
 
 from dm_env import specs
@@ -36,6 +37,7 @@ class FreeDevice(device.Device):
       body_name: str,
       joint_name: str,
       measurements: list[str] | None = None,
+      privileged_measurements: Sequence[str] = (),
       reference_site_name: str | None = None,
   ):
     """Initialize FreeDevice.
@@ -46,8 +48,11 @@ class FreeDevice(device.Device):
       joint_name: Name of the freejoint in the MjSpec.
       measurements: Which measurements to expose. Options: "xpos", "xquat",
         "joint_vel". Default: ["xpos", "xquat"].
+      privileged_measurements: Measurement names to copy under
+        `privileged/<name>/<field>` before substep processors run.
       reference_site_name: Optional name of the site to measure relative to.
     """
+    super().__init__(privileged_measurements=privileged_measurements)
     self._name = name
     self._body_name = body_name
     self._joint_name = joint_name

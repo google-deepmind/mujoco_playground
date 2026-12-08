@@ -74,7 +74,8 @@ steps per control step. Commands and measurements are processed at the physics f
   and are registered under ``flat_scene.DeviceLayer.command_measurement_processors`` so they sit at the physical device
   boundary (last on commands, first on measurements).
 - Privileged pre-processor measurements: Pass ``privileged_measurements=["joint_pos", ...]`` to
-  :class:`~reaf.simulation.torch.ActuatorDevice` or :class:`~reaf.simulation.torch.ArticulatedDevice` (or override
+  :class:`~reaf.simulation.torch.ActuatorDevice`, :class:`~reaf.simulation.torch.ArticulatedDevice`, or
+  :class:`~reaf.simulation.torch.FreeDevice` (or override
   :meth:`~reaf.simulation.torch.Device.privileged_measurements_keys` on a custom device) to preserve clean pre-processor
   readings under ``privileged/<device>/<field>``.
 

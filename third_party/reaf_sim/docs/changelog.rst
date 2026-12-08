@@ -8,8 +8,9 @@ Upcoming Version (not yet released)
   and :meth:`~reaf.simulation.torch.MetricProvider.get_episode_metrics` to return unreduced ``(nworld,)`` per-world
   metric tensors.
 - Added :meth:`~reaf.simulation.torch.Device.privileged_measurements_keys` and ``privileged_measurements`` on
-  :class:`~reaf.simulation.torch.ActuatorDevice` and :class:`~reaf.simulation.torch.ArticulatedDevice` to preserve clean
-  pre-processor readings under ``privileged/<device>/<field>``.
+  :class:`~reaf.simulation.torch.ActuatorDevice`, :class:`~reaf.simulation.torch.ArticulatedDevice`, and
+  :class:`~reaf.simulation.torch.FreeDevice` to preserve clean pre-processor readings under
+  ``privileged/<device>/<field>``.
 - Added :class:`~reaf.simulation.torch.EncoderBias` and ``flat_scene.DeviceLayer.command_measurement_processors`` for
   coupled command/measurement processors at the device boundary.
 - Added ``enable_grad`` option to :class:`~reaf.simulation.torch.Environment` and

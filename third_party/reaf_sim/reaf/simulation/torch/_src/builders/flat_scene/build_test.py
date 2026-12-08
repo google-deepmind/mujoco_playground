@@ -23,6 +23,7 @@ from reaf.simulation.torch._src.common import actuator_device
 from reaf.simulation.torch._src.common import articulated_device
 from reaf.simulation.torch._src.common import clock_device
 from reaf.simulation.torch._src.common import curriculum
+from reaf.simulation.torch._src.common import free_device
 from reaf.simulation.torch._src.common import noise
 from reaf.simulation.torch._src.common import processors
 from reaf.simulation.torch._src.core import environment
@@ -738,9 +739,15 @@ class ConfigTest(absltest.TestCase):
     )
 
   def test_privileged_measurements_articulated_and_validation(self):
+    spec = self._single_joint_spec()
+    free_body = spec.worldbody.add_body(name="obj", pos=[0, 0, 1])
+    free_body.add_freejoint(name="obj_free")
+    free_body.add_geom(
+        type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.05, 0.05, 0.05], mass=0.1
+    )
     device_layer = build.build_device_layer(
         config.Environment(
-            base_scene=self._single_joint_spec(),
+            base_scene=spec,
             device_layer=config.DeviceLayer(
                 devices={
                     "robot": config.Component(
@@ -748,6 +755,13 @@ class ConfigTest(absltest.TestCase):
                         joint_names=["j0"],
                         measurements=["joint_pos"],
                         privileged_measurements=["joint_pos"],
+                    ),
+                    "obj": config.Component(
+                        free_device.FreeDevice,
+                        body_name="obj",
+                        joint_name="obj_free",
+                        measurements=["xpos"],
+                        privileged_measurements=["xpos"],
                     ),
                 },
             ),
@@ -757,6 +771,7 @@ class ConfigTest(absltest.TestCase):
     self.assertIn(
         "privileged/robot/joint_pos", device_layer.measurements_spec()
     )
+    self.assertIn("privileged/obj/xpos", device_layer.measurements_spec())
 
     with self.assertRaises(ValueError):
       build.build_device_layer(
