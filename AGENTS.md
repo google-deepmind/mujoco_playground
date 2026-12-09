@@ -127,5 +127,5 @@ Training entry points are `rl/rsl_rl/train.py` (`--env`, `--seed`, `--overrides`
 
 Two READMEs take a user from an unopened box to logged teleop episodes, in this order:
 
-1. `mujoco_playground/robots/so101/real/README.md` — sync the `so101` driver extra, identify the two arms by USB serial and the wrist camera by sight (`real.get_ports --identify`, `real.get_cameras --identify`), then calibrate both arms (`real.get_calibration`; `--roles` re-does just one).
+1. `mujoco_playground/robots/so101/real/README.md` — install the `so101-bringup` skill (`npx skills add google-deepmind/robotics-antigravity-plugin`) to bring up the follower arm and wrist camera (writes Playground-compatible configs directly), and run `real.get_ports --identify --roles=leader` + `real.get_calibration --roles=leader` when adding a leader arm for teleop (see `MANUAL_SETUP.md` for full manual CLI setup).
 2. `mujoco_playground/tasks/teleop/so101/README.md` — teleop in sim first, then on hardware; foot-pedal gating, MCAP episode logs, and `view_log` to replay an episode in rerun.

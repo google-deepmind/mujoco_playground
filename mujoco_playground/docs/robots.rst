@@ -39,28 +39,32 @@ Supported Robots
 SO-101 Setup
 ------------
 
-All generated hardware configs are machine-local and stored under ``.local/``.
+1. Follower Arm & Wrist Camera (Recommended)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-1. Install & Identify Hardware
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Use the ``so101-bringup`` agent skill from the
+`Google DeepMind Robotics Plugin <https://github.com/google-deepmind/robotics-antigravity-plugin>`_
+(fully compatible with MuJoCo Playground):
 
-Sync the ``so101`` extra, then identify the follower/leader USB ports (unplugging one arm at a time when prompted) and
-the wrist camera:
+.. code-block:: bash
+
+    npx skills add google-deepmind/robotics-antigravity-plugin
+
+Install via ``npx`` or the Google Antigravity Marketplace, then ask your coding agent to bring up your SO-101 follower
+arm. The skill handles port discovery, servo health checks, joint calibration, wrist camera setup, and a wave smoke
+test, writing Playground's machine-local configs (``so101_ports.json``, ``so101_cameras.json``,
+``so101_calibration.json``) directly for sim-to-real, teleop, and sysid. (If bringing up outside a cloned checkout, set
+``MUJOCO_PLAYGROUND_LOCAL_DIR=~/.config/mujoco_playground`` or pass ``--playground-dir <repo>/.local``.)
+
+2. Leader Arm (For Teleoperation)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To add a leader arm alongside the follower, sync ``--extra so101``, identify the leader USB port, and calibrate it:
 
 .. code-block:: bash
 
     uv sync --extra so101
-    uv run --extra so101 python -m mujoco_playground.robots.so101.real.get_ports --identify
-    uv run --extra so101 python -m mujoco_playground.robots.so101.real.get_cameras --identify
-
-2. Calibrate Follower & Leader Arms
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Calibrate one arm at a time (writes to ``.local/so101_calibration.json``):
-
-.. code-block:: bash
-
-    uv run --extra so101 python -m mujoco_playground.robots.so101.real.get_calibration --roles=follower
+    uv run --extra so101 python -m mujoco_playground.robots.so101.real.get_ports --identify --roles=leader
     uv run --extra so101 python -m mujoco_playground.robots.so101.real.get_calibration --roles=leader
 
 1. Hold the arm in the **middle pose** (pan centered, upper arm vertical, elbow bent 90° with forearm level, wrist
