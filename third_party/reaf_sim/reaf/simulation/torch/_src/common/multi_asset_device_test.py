@@ -452,6 +452,7 @@ class MultiAssetDeviceTest(absltest.TestCase):
       for i, s in enumerate(specs):
         ref = s.copy().compile()
         mid = mj.mesh(f"obj_asset/{i}/tetra").id
+        self.assertGreaterEqual(mj.mesh_graphadr[mid], 0)
         vadr = mj.mesh_vertadr[mid]
         vnum = mj.mesh_vertnum[mid]
         np.testing.assert_allclose(
@@ -579,6 +580,39 @@ class MultiAssetDeviceTest(absltest.TestCase):
         [masses[i] for i in after.tolist()], dtype=sim.model.body_mass.dtype
     )
     torch.testing.assert_close(sim.model.body_mass[:, bid], expected_after)
+
+  def test_collision_mesh_builds_convex_hull_and_respects_maxhullvert(self):
+    asset_spec = mujoco.MjSpec.from_string("""<mujoco model="ball">
+  <asset>
+    <mesh name="visual" builtin="sphere" params="1" scale="0.05 0.05 0.05"/>
+    <mesh name="collision" builtin="sphere" params="1" scale="0.05 0.05 0.05"/>
+  </asset>
+  <default>
+    <mesh maxhullvert="16"/>
+    <default class="ball">
+      <default class="visual_ball">
+        <geom type="mesh" group="2" density="200" contype="0" conaffinity="0"/>
+      </default>
+      <default class="collision_ball">
+        <geom type="mesh" group="3" mass="0" density="0"/>
+      </default>
+    </default>
+  </default>
+  <worldbody>
+    <body childclass="ball">
+      <geom class="visual_ball" mesh="visual"/>
+      <geom class="collision_ball" mesh="collision"/>
+    </body>
+  </worldbody>
+</mujoco>""")
+    mj = _build(
+        _scene(), [multi_asset_device.MultiAsset(spec=asset_spec)], nworld=1
+    ).mj_model
+    col_mid = mj.mesh("obj_asset/0/collision").id
+    vis_mid = mj.mesh("obj_asset/0/visual").id
+    self.assertGreaterEqual(mj.mesh_graphadr[col_mid], 0)
+    self.assertLessEqual(int(mj.mesh_graph[mj.mesh_graphadr[col_mid]]), 16)
+    self.assertEqual(mj.mesh_graphadr[vis_mid], -1)
 
 
 if __name__ == "__main__":

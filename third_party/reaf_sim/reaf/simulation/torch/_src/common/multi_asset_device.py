@@ -213,10 +213,15 @@ class MultiAssetDevice(device.Device):
     body.simple = False
     for geom in list(body.geoms):
       spec.delete(geom)
-    for asset_prefix, asset in zip(
-        self._asset_prefixes, self._assets, strict=True
+    for asset_prefix, asset, compiled in zip(
+        self._asset_prefixes, self._assets, self._compiled, strict=True
     ):
-      _copy_assets(spec, asset_prefix, asset.spec)
+      hull_meshes = frozenset(
+          compiled.model.mesh(m).name
+          for m in range(compiled.model.nmesh)
+          if compiled.model.mesh_graphadr[m] >= 0
+      )
+      _copy_assets(spec, asset_prefix, asset.spec, hull_meshes=hull_meshes)
     if any(key[0] == _MESH for key, _ in self._layout):
       spec.add_mesh(name=self._unused_mesh, uservert=_UNUSED_GEOM_VERTICES)
 
@@ -415,10 +420,19 @@ def _layout(
 
 
 def _copy_assets(
-    spec: mujoco.MjSpec, prefix: str, asset_spec: mujoco.MjSpec
+    spec: mujoco.MjSpec,
+    prefix: str,
+    asset_spec: mujoco.MjSpec,
+    hull_meshes: frozenset[str] = frozenset(),
 ) -> None:
   """Copies meshes, materials and textures from `asset_spec` into `spec`."""
   clone = asset_spec.copy()
+  # Deleting the temporary geoms leaves copied meshes unreferenced during
+  # scene compile; set `needhull` so MuJoCo still builds their convex hulls.
+  for name in hull_meshes:
+    mesh = clone.mesh(name)
+    if mesh is not None:
+      mesh.needhull = True
   frame = spec.worldbody.add_frame()
   attached = frame.attach_body(clone.worldbody.first_body(), prefix=prefix)
   # We are only copying meshes, materials and textures, so we can delete the
