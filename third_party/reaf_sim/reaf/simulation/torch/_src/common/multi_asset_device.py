@@ -84,6 +84,7 @@ _GEOM_FIELDS = (
     "geom_gap",
     "geom_surfacevel",
     "geom_adhesion",
+    "geom_fluid",
 )
 _BODY_FIELDS = (
     "body_mass",
@@ -111,6 +112,7 @@ _UNUSED_GEOM_FIELDS = frozenset({
     "geom_rgba",
     "geom_margin",
     "geom_gap",
+    "geom_fluid",
 })
 
 

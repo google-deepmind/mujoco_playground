@@ -2094,9 +2094,12 @@ class TorchWrapperSetConstTrackingTest(parameterized.TestCase):
     self.assertEqual(changed_full, changed_fixed)
     # Catch any other Model set_const output or forward() Data field that
     # diverges if MuJoCo/mjwarp adds a new KIN0/INERT0 dependency or starts
-    # reading the skipped cam_*0/light_*0 fields in non-tracking modes.
+    # reading the skipped cam_*0/light_*0 or dof_length fields when tracking
+    # and sleep are disabled.
     for name in sorted(
-        torch_wrapper.SET_CONST_OUTPUT_FIELDS - _SKIPPED_CAMLIGHT0_FIELDS
+        torch_wrapper.SET_CONST_OUTPUT_FIELDS
+        - _SKIPPED_CAMLIGHT0_FIELDS
+        - {"dof_length"}
     ):
       np.testing.assert_allclose(
           getattr(m_fixed, name).numpy(),

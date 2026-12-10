@@ -533,7 +533,7 @@ class MultiAssetDeviceTest(absltest.TestCase):
     self.assertEqual(
         shared,
         {f"geom_{f}" for f in multi_asset_device._SHARED_GEOM_FIELDS}
-        | {"geom_bodyid", "geom_fluid"},
+        | {"geom_bodyid"},
     )
     self.assertEqual(
         batched,
