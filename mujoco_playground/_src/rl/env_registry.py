@@ -25,6 +25,7 @@ from mujoco_playground.tasks.dm_control_suite import cartpole
 from mujoco_playground.tasks.dm_control_suite import cartpole_vision
 from mujoco_playground.tasks.manipulation.pick_cube.so101 import task as so101_pick_cube
 from mujoco_playground.tasks.manipulation.pick_cube.trossen_wxai import task as trossen_pick_cube
+from mujoco_playground.tasks.manipulation.pick_mesh.yam import task as yam_pick_mesh
 from mujoco_playground.tasks.whole_body.tracking import task as whole_body_tracking
 from reaf.simulation.torch import environment as reaf_env
 
@@ -100,6 +101,11 @@ register(
     "SO101PickCubeVision",
     env_rl_config.PickCubeVisionRslRlOnPolicyRunnerCfg(),
     env_cfg_fn=so101_pick_cube.so101_pick_cube_pixels_env,
+)
+register(
+    "YamPickMeshVision",
+    env_rl_config.PickCubeVisionRslRlOnPolicyRunnerCfg(),
+    env_cfg_fn=yam_pick_mesh.yam_pick_mesh_pixels_env,
 )
 register(
     "TrossenPickCube",

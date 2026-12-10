@@ -26,6 +26,9 @@ full list of registered environments:
     * - ``SO101PickCubeVision``
       - Vision + State
       - SO-101 pick-and-lift with wrist camera observations and domain randomization for sim-to-real transfer.
+    * - ``YamPickMeshVision``
+      - Vision + State
+      - i2rt YAM multi-object pick-and-lift with wrist camera observations and domain randomization.
     * - ``G1WholeBodyTracking``
       - State
       - Unitree G1 humanoid whole-body motion tracking (BeyondMimic-style).
