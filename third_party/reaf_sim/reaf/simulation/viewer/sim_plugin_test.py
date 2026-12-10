@@ -536,6 +536,47 @@ class SimPluginWorldsTest(SimPluginTest):
     self.assertLen(self._sync(), 1)
     self.assertEqual(self.backend.n_steps, 2)
 
+  def test_shown_nsim_controls_initial_stream(self):
+    with self.assertRaises(ValueError):
+      sim_plugin.SimPlugin(self.backend, shown_nsim=0)
+    with self.assertRaises(ValueError):
+      sim_plugin.SimPlugin(self.backend, shown_nsim=-1)
+
+    self._start(shown_nsim=6)
+    self._sync()
+    worlds_snapshot, fields_snapshot = self._worlds()
+    assert isinstance(worlds_snapshot, messages.BatchStates)
+    assert isinstance(fields_snapshot, messages.BatchModelFieldsSnapshot)
+    np.testing.assert_array_equal(worlds_snapshot.ids, np.arange(6))
+    self.assertEqual(worlds_snapshot.states.shape[0], 6)
+    self.assertEqual(fields_snapshot.fields['geom_rgba'].shape[0], 6)
+
+    # Viewer selection overrides the initial count on subsequent syncs.
+    self.viewer_endpoint.send_to_sim(
+        messages.BatchSelectSnapshot(
+            active_sim=2, ids=np.array([2, 3], dtype=np.int64), seq=1
+        )
+    )
+    self._sync()
+    worlds_snapshot, _ = self._worlds()
+    assert isinstance(worlds_snapshot, messages.BatchStates)
+    np.testing.assert_array_equal(worlds_snapshot.ids, [2, 3])
+
+    # Values above nworld clamp to all worlds.
+    self._start(shown_nsim=16)
+    self._sync()
+    worlds_snapshot, _ = self._worlds()
+    assert isinstance(worlds_snapshot, messages.BatchStates)
+    np.testing.assert_array_equal(worlds_snapshot.ids, np.arange(8))
+
+    # A non-zero initial active world stays inside the initial window.
+    self.backend.set_world_id(7)
+    self._start(shown_nsim=3)
+    self._sync()
+    worlds_snapshot, _ = self._worlds()
+    assert isinstance(worlds_snapshot, messages.BatchStates)
+    np.testing.assert_array_equal(worlds_snapshot.ids, [5, 6, 7])
+
 
 if __name__ == '__main__':
   absltest.main()

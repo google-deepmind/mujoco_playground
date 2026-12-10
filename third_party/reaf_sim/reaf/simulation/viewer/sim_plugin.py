@@ -140,8 +140,14 @@ _WORLD_FIELDS_PERIOD = 30
 class _WorldsSource(batch_source.BatchSource):
   """Adapts a `WorldsBackend` to `ViewerHandle.batch`."""
 
-  def __init__(self, backend: WorldsBackend) -> None:
+  def __init__(
+      self,
+      backend: WorldsBackend,
+      *,
+      default_shown_nsim: int | None = None,
+  ) -> None:
     self._backend = backend
+    self._default_shown_nsim = default_shown_nsim
     self._has_active = True
     self._steps_until_refresh = 0
     self._last_ids: np.ndarray | None = None
@@ -154,6 +160,12 @@ class _WorldsSource(batch_source.BatchSource):
   @property
   def active_sim(self) -> int | None:
     return self._backend.world_id if self._has_active else None
+
+  @property
+  def default_shown_nsim(self) -> int:
+    if self._default_shown_nsim is not None:
+      return self._default_shown_nsim
+    return batch_source.DEFAULT_NSIM
 
   def mark_reset(self) -> None:
     """Forces per-world model fields to be re-queried on the current step."""
@@ -219,7 +231,10 @@ class SimPlugin(plugin.SimPlugin):
       *,
       step_duration: float | None = None,
       auto_reset: bool = True,
+      shown_nsim: int | None = None,
   ) -> None:
+    if shown_nsim is not None and shown_nsim < 1:
+      raise ValueError(f'shown_nsim must be >= 1, got {shown_nsim}.')
     self._backend = backend
     self._step_duration = step_duration
     self._auto_reset = auto_reset
@@ -233,7 +248,7 @@ class SimPlugin(plugin.SimPlugin):
     self._model: mujoco.MjModel | None = None
     self._restore_model = False
     self._worlds_source: _WorldsSource | None = (
-        _WorldsSource(backend)
+        _WorldsSource(backend, default_shown_nsim=shown_nsim)
         if isinstance(backend, WorldsBackend) and backend.nworld > 1
         else None
     )

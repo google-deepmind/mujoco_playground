@@ -177,6 +177,7 @@ def main(argv, device: str | int | None = None):
       simulator=reaf_env.device_layer.sim,
       policy=policy,
       main_world_id=_ENV_ID.value,
+      shown_nsim=_NWORLD.value,
       gfx=_GFX.value,
       http_port=_PORT.value,
       hot_reload=_HOT_RELOAD.value,

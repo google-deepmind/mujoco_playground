@@ -78,6 +78,7 @@ def launch(
     initial_instruction: str | None = None,
     plugins: Iterable[plugin.Plugin] | None = None,
     hot_reload: str = '',
+    shown_nsim: int | None = None,
 ) -> None:
   """Launches a viewer for a reaf-sim environment.
 
@@ -102,6 +103,8 @@ def launch(
     hot_reload: What is reloaded when modified. Options are '', 'plugins',
       'all', 'Plugin1,Plugin2,...'. Default is '', meaning nothing. See
       ``mujoco.studio.hot_reload``.
+    shown_nsim: Optional initial number of worlds to show in the Studio batch
+      viewer. If ``None``, Studio uses its default.
   """
   if simulator is None:
     if isinstance(environment, environment_module.Environment):
@@ -136,6 +139,7 @@ def launch(
       backend=torch_sim_backend,
       step_duration=step_duration,
       auto_reset=auto_reset,
+      shown_nsim=shown_nsim,
   )
   reaf_viewer_plugin = viewer_plugin.ReafViewerPlugin(
       reward_legends=viewer_plugin.reward_spec_legends(
