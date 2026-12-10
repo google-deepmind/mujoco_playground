@@ -123,6 +123,7 @@ def launch(
 
   # Compile model/data from the simulator.
   mj_spec = simulator.mj_spec
+  mj_spec.compiler.passthrough |= mujoco.mjtPassthrough.mjPASSTHROUGH_TEXTURES
   model = mj_spec.compile()
   data = mujoco.MjData(model)
 
