@@ -14,8 +14,8 @@ Robots exist in [`mujoco_playground/robots/`](mujoco_playground/robots), either 
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="mujoco_playground/tasks/whole_body/tracking"><img width="420" src="https://www.gstatic.com/reaf-sim/demos/g1_lafan_dance/0/g1_lafan_dance.webp" alt="Whole body motion tracking"></a>
-      <br><b><a href="mujoco_playground/tasks/whole_body/tracking">Whole body motion tracking</a></b>
+      <a href="mujoco_playground/tasks/manipulation/pick_mesh/yam"><img width="420" src="https://www.gstatic.com/reaf-sim/demos/yam_pick_mesh_vision/0/yam_pick_mesh_vision.webp" alt="Multi-asset worlds in MuJoCo Studio"></a>
+      <br><b><a href="mujoco_playground/tasks/manipulation/pick_mesh/yam">Multi-asset worlds</a></b>
     </td>
     <td align="center" width="50%">
       <a href="mujoco_playground/tasks/teleop/so101"><img width="420" src="https://www.gstatic.com/reaf-sim/demos/so101_sim_teleop/0/so101_sim_teleop.webp" alt="SO-101 Simulation Teleoperation Demo"></a>
@@ -40,6 +40,12 @@ Robots exist in [`mujoco_playground/robots/`](mujoco_playground/robots), either 
     <td align="center" width="50%">
       <a href="mujoco_playground/tasks/agentic/tabletop_v0"><img width="420" src="https://www.gstatic.com/reaf-sim/demos/yam_mug_real/0/yam_mug_real.webp" alt="YAM Agentic Tabletop Manipulation"></a>
       <br><b><a href="mujoco_playground/tasks/agentic/tabletop_v0">Agentic manipulation</a></b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <a href="mujoco_playground/tasks/whole_body/tracking"><img width="420" src="https://www.gstatic.com/reaf-sim/demos/g1_lafan_dance/0/g1_lafan_dance.webp" alt="Whole body motion tracking"></a>
+      <br><b><a href="mujoco_playground/tasks/whole_body/tracking">Whole body motion tracking</a></b>
     </td>
   </tr>
 </table>

@@ -46,11 +46,11 @@ Highlights
 .. list-table::
     :widths: 50 50
 
-    * - .. figure:: https://www.gstatic.com/reaf-sim/demos/g1_lafan_dance/0/g1_lafan_dance.webp
-            :alt: Whole body motion tracking
+    * - .. figure:: https://www.gstatic.com/reaf-sim/demos/yam_pick_mesh_vision/0/yam_pick_mesh_vision.webp
+            :alt: Multi-asset worlds in MuJoCo Studio
             :width: 100%
 
-            :doc:`Whole-body motion tracking <rl_training>`
+            :doc:`Multi-asset worlds <rl_training>`
       - .. figure:: https://www.gstatic.com/reaf-sim/demos/so101_sim_teleop/0/so101_sim_teleop.webp
             :alt: SO-101 Simulation Teleoperation Demo
             :width: 100%
@@ -76,3 +76,9 @@ Highlights
             :width: 100%
 
             :doc:`Agentic manipulation <agentic>`
+    * - .. figure:: https://www.gstatic.com/reaf-sim/demos/g1_lafan_dance/0/g1_lafan_dance.webp
+            :alt: Whole body motion tracking
+            :width: 100%
+
+            :doc:`Whole-body motion tracking <rl_training>`
+      -

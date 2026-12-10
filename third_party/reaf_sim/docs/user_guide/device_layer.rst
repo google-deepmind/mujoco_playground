@@ -148,7 +148,9 @@ Built-in devices
 - **Heterogeneous**:
 
   - :class:`~reaf.simulation.torch.MultiAssetDevice`: Assigns and resamples different ``MultiAsset`` geoms and meshes
-    for a target body across parallel worlds.
+    for a target body across parallel worlds (see `Multi-asset worlds
+    <https://reaf-sim.readthedocs.io/en/latest/playground/rl_training.html#multi-asset-worlds>`_ for a
+    ``YamPickMeshVision`` RL example).
 
 Adding a device
 ---------------

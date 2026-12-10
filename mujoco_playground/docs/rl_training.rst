@@ -75,6 +75,33 @@ browser to monitor training rewards, episode length, policy entropy, and losses:
 
     uv run --extra rl tensorboard --logdir=/tmp/rslrl_logs/so101_pick_cube
 
+Multi-Asset Worlds
+------------------
+
+``YamPickMeshVision`` (``tasks/manipulation/pick_mesh/yam``) uses :class:`~reaf.simulation.torch.MultiAssetDevice` to
+swap across 110 scanned YCB and GSO meshes from ``aloha_sim`` across parallel GPU worlds and resample objects on reset,
+training an i2rt YAM arm from a ``32x32`` wrist camera.
+
+.. image:: https://www.gstatic.com/reaf-sim/demos/yam_pick_mesh_vision/0/yam_pick_mesh_vision.webp
+    :align: center
+    :alt: Multi-asset worlds in MuJoCo Studio
+    :width: 80%
+
+|
+
+.. code-block:: bash
+
+    # 1. Train vision policy across multi-asset worlds on GPU
+    uv run --extra rl playground train rsl_rl \
+      --env=YamPickMeshVision \
+      --logdir=/tmp/rslrl_logs/yam_pick_mesh_vision
+
+    # 2. Evaluate trained policy across multi-asset worlds in MuJoCo Studio
+    uv run --extra rl playground play rsl_rl \
+      --env=YamPickMeshVision \
+      --resume_path=/tmp/rslrl_logs/yam_pick_mesh_vision \
+      --nworld=20
+
 Unitree G1 Whole-Body Tracking
 ------------------------------
 
