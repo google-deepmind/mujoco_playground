@@ -12,15 +12,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Evaluation contract for reaf-sim environments backed by `TaskLayer.metrics`.
+"""Evaluation contract for reaf-sim environments.
 
-The contract is one rule: `EvalSpec.config_fn()` returns a
-`flat_scene.Environment` whose `task_layer.metrics` defines `"eval/success"`
-(plus optional `"eval/failure"`, `"eval/progress"`, and `"eval/max_progress"`).
+An evaluatable environment is described by an `EvalSpec` whose `config_fn`
+returns a `flat_scene.Environment` defining `"eval/success"` in
+`task_layer.metrics` (plus optional `"eval/failure"`, `"eval/progress"`, and
+`"eval/max_progress"`).
 
-Callers own the rollout loop (RL, VLA RPC servers, agentic tools, or Studio)
-and pull reduced episode outcomes via `get_episode_metrics()` on
-`StepType.LAST` before reset.
+Callers drive the rollout loop and read episode outcomes on `StepType.LAST`
+before reset via `get_episode_metrics()`.
 """
 
 from collections.abc import Callable
@@ -52,22 +52,21 @@ MAX_PROGRESS_KEY = f"{EVAL_KEY_BASENAME}/max_progress"
 
 
 class EvalContractError(ValueError):
-  """A built environment breaks the evaluation contract."""
+  """Raised when an environment violates the evaluation contract."""
 
 
 @dataclasses.dataclass(frozen=True)
 class EvalSpec:
-  """Registrable specification of one evaluatable environment.
+  """Specification of an evaluation environment.
 
-  `config_fn` is the single source of truth for both `eval/*` metrics and eval
-  conditions (such as clean vs. noisy observations). It is called lazily only
-  when the environment is built.
+  `config_fn` defines both `eval/*` metrics and evaluation conditions (such as
+  observation noise) and is called lazily when the environment is built.
 
   Attributes:
     id: Unique identifier for this eval (e.g. `"SO101PickCube"`).
-    config_fn: Zero-arg factory returning an eval-ready `flat_scene.Environment`
-      config whose `task_layer.metrics` defines `"eval/success"`.
-    description: Human-readable summary of the eval (never fed to policies).
+    config_fn: Factory returning a `flat_scene.Environment` config whose
+      `task_layer.metrics` defines `"eval/success"`.
+    description: Human-readable summary of the eval.
   """
 
   id: str
@@ -119,7 +118,7 @@ def add_eval_metrics(
     progress: MetricSource | None = None,
     feature_prefix: str | None = None,
 ) -> flat_scene.Environment:
-  """Wires standard `eval/*` metrics onto `cfg.task_layer.metrics`.
+  """Adds standard `eval/*` metrics to `cfg.task_layer.metrics`.
 
   Only the provided signals are registered; every string feature key is
   required and validated by `build_env()`. Passing `feature_prefix="foo"`
@@ -193,8 +192,7 @@ def get_feature_keys(env: environment.Environment) -> set[str]:
 
 def validate_eval_env(env: environment.Environment) -> None:
   """Checks that `env.task_layer` exposes the required `eval/success` metric."""
-  mask = torch.ones(env.nworld, dtype=torch.bool, device=env.xpu_device)
-  metrics = env.task_layer.get_episode_metrics(mask)
+  metrics = env.task_layer.get_episode_metrics()
   if SUCCESS_KEY not in metrics:
     raise EvalContractError(
         f"Environment is missing required eval metric {SUCCESS_KEY!r}. Define"
@@ -273,11 +271,9 @@ def get_episode_metrics(
   success` on the returned `EvalMetrics` and defaults omitted `eval/progress`
   (and `eval/max_progress`) to `float(success)`.
 
-  For multi-world batched rollouts where multiple worlds finish on the same
-  step, calling `env.task_layer.get_episode_metrics(done_mask)` directly
-  returns raw 0-D batch means without masking `eval/success` by latched
-  `eval/failure`. When any finished world failed, read each finished world
-  individually with a one-hot mask to enforce `failure => not success`.
+  For multi-world batched rollouts, read
+  `env.task_layer.get_episode_metrics(reduce=False)` directly to get `(nworld,)`
+  per-world tensors.
 
   Args:
     env: Built reaf-sim environment exposing `eval/success`.
