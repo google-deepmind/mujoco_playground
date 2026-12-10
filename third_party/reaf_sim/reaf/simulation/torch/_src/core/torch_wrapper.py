@@ -656,8 +656,12 @@ class TorchWrapper(Generic[T], NoSetAttr):
         graph_recapture_fn()
 
     if isinstance(val, wp.array):
+      view_shape = _get_view_shape(
+          self._obj_type, name, val, add_batch_dim=False, nworld=self._nworld
+      )
       torch_val = TorchTensor(
           val,
+          view_shape=view_shape,
           nworld=self._nworld,
           on_write=_create_set_const_callback(self, name),
       )
@@ -1324,7 +1328,7 @@ def _union_mj_fields() -> dict[str, dict[str, MjField]]:
         continue
 
       # get the MJWarp shape.
-      shape = (None,)
+      shape = ()
       if hasattr(mjw_annotations[mjw_name], "shape"):
         shape = mjw_annotations[mjw_name].shape
         dtype = getattr(mjw_annotations[mjw_name], "dtype", None)
@@ -1333,7 +1337,17 @@ def _union_mj_fields() -> dict[str, dict[str, MjField]]:
       if mjw_name != name:
         shape = shape[:-1] + (3, 3)
 
-      is_batch = shape[0] in ("*", "nworld")
+      is_batch = bool(shape) and shape[0] in ("*", "nworld")
+
+      # MuJoCo Warp stores mutable C scalars (e.g. flg_gravcomp) as shape-(1,)
+      # arrays; record canonical shape () so _get_view_shape views them as 0-D.
+      if (
+          shape == (1,)
+          and isinstance(mj_field, mj_structs.StructFieldDecl)
+          and mj_field.array_extent is None
+          and isinstance(mj_field.type, mj_structs.ValueType)
+      ):
+        shape = ()
 
       if not _shape_annotations_compatible(mj_field, shape, is_batch):  # pyrefly: ignore[bad-argument-type]
         continue
@@ -1446,43 +1460,45 @@ def _should_add_batch_dim(obj_type: MjObjType, name: str) -> bool:
 def _get_view_shape(
     obj_type: MjObjType,
     name: str,
-    np_val: np.ndarray,
+    val: np.ndarray | wp.array,
     add_batch_dim: bool,
     nworld: int,
 ) -> tuple[int, ...] | None:
-  """Computes view shape if numpy array ndim doesn't match expected ndim."""
-  if obj_type not in (
-      MjObjType.MJ_DATA,
-      MjObjType.MJ_MODEL,
-      MjObjType.MJ_OPTION,
-  ):
-    return None  # We use MuJoCo Warp shapes by default.
+  """Computes view shape if array ndim doesn't match the canonical MjField shape."""
   fields_key = {
       MjObjType.MJ_MODEL: "Model",
+      MjObjType.MJW_MODEL: "Model",
       MjObjType.MJ_DATA: "Data",
+      MjObjType.MJW_DATA: "Data",
       MjObjType.MJ_OPTION: "Option",
-  }[obj_type]
+      MjObjType.MJW_OPTION: "Option",
+  }.get(obj_type)
+  if fields_key is None:
+    return None
 
   field: MjField = _union_mj_fields()[fields_key][name]
-  expected_mjw_ndim = len(field.shape)
-  actual_ndim = len(np_val.shape) + (1 if add_batch_dim else 0)
+  val_shape = (
+      tuple(_wp_to_torch(val).shape) if isinstance(val, wp.array) else val.shape
+  )
+  if add_batch_dim:
+    val_shape = (nworld,) + val_shape
 
-  if expected_mjw_ndim == actual_ndim:
+  if len(field.shape) == len(val_shape):
     return None
 
   view_shape, idx = [], 0
-  for mjw_dim in field.shape:
-    if mjw_dim in ("*", "nworld"):
-      view_shape.append(nworld)
-    elif isinstance(mjw_dim, int):
-      if idx < len(np_val.shape) and np_val.shape[idx] == mjw_dim:
-        idx += 1  # only advance numpy index if it matches mjw dim.
-      view_shape.append(mjw_dim)
+  for dim in field.shape:
+    if isinstance(dim, int):
+      if idx < len(val_shape) and val_shape[idx] == dim:
+        idx += 1  # only advance index if it matches expected dim.
+      view_shape.append(dim)
     else:
-      view_shape.append(np_val.shape[idx])
+      if idx >= len(val_shape):
+        return None
+      view_shape.append(val_shape[idx])
       idx += 1
 
-  if np.prod(view_shape) != np.prod(np_val.shape):
+  if np.prod(view_shape) != np.prod(val_shape):
     # Could not find an MJW compatible view shape for the field. We may
     # want to raise an AssertionError at some point.
     return None

@@ -182,6 +182,29 @@ class TorchTensorTest(absltest.TestCase):
     torch_tensor = torch_wrapper.TorchTensor(np_array)
     torch.testing.assert_close(torch_tensor._tensor, torch.from_numpy(np_array))
 
+  def test_scalar_warp_array_view_is_zero_copy_and_writable(self):
+    # TODO(reaf-sim): Test flg_gravcomp directly through TorchWrapper once it
+    # lands on mjw.Model.
+    with wp.ScopedDevice(self.device):
+      wp_arr = wp.array([0], dtype=wp.int32)
+    view_shape = torch_wrapper._get_view_shape(
+        torch_wrapper.MjObjType.MJW_MODEL,
+        "nq",
+        wp_arr,
+        add_batch_dim=False,
+        nworld=self.nworld,
+    )
+    self.assertEqual(view_shape, ())
+    t = torch_wrapper.TorchTensor(wp_arr, view_shape=view_shape)
+    self.assertEqual(t.shape, ())
+    self.assertEqual(t.data_ptr(), wp_arr.ptr)
+
+    t[...] = 1
+    self.assertEqual(wp_arr.numpy()[0], 1)
+
+    wp_arr.zero_()
+    self.assertEqual(t.item(), 0)
+
 
 class TorchTensorCPUTest(absltest.TestCase):
 
