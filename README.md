@@ -216,7 +216,7 @@ Verify your installation by running the test suite:
 make test
 ```
 
-Run CLI commands (`train`, `play`, `deploy`, `teleop`, `sysid`, `view_log`) from your local checkout with `uv run`:
+Run CLI commands (`eval`, `train`, `play`, `deploy`, `teleop`, `sysid`, `view_log`) from your local checkout with `uv run`:
 
 ```bash
 uv run playground --help

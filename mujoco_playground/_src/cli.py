@@ -18,7 +18,9 @@ import os
 import runpy
 import sys
 
-_COMMANDS: dict[str, tuple[str, str] | dict[str, tuple[str, str]]] = {
+_COMMANDS: dict[
+    str, tuple[str, str | None] | dict[str, tuple[str, str | None]]
+] = {
     "train": {
         "rsl_rl": ("mujoco_playground.rl.rsl_rl.train", "--extra rl"),
     },
@@ -42,6 +44,7 @@ _COMMANDS: dict[str, tuple[str, str] | dict[str, tuple[str, str]]] = {
         "yam": ("mujoco_playground.tasks.sysid.yam.run", "--extra yam"),
     },
     "view_log": ("mujoco_playground.real.view_log", "--extra real"),
+    "eval": ("mujoco_playground._src.evaluation.run", None),
 }
 
 _USAGE = """Usage: playground <command> [target] [flags...]
@@ -52,7 +55,8 @@ Commands:
   deploy <target>         Deploy a policy (targets: so101_pick_cube)
   teleop <target>         Run leader-follower teleop (targets: so101)
   sysid <target>          Run system identification (targets: so101, yam)
-  view_log                View a logged MCAP episode in Rerun"""
+  view_log                View a logged MCAP episode in Rerun
+  eval                    Run registered evaluations (interactive or batched)"""
 
 _BANNER = r"""
   __  __        _        ____          ____  _                                             _
@@ -69,8 +73,6 @@ _BANNER_STOPS = (
     (25, 185, 185),
     (150, 60, 175),
 )
-
-_HELP_FLAGS = frozenset({"-h", "--help", "--helpshort", "--helpfull"})
 
 
 def _color_mode() -> str:
@@ -127,6 +129,9 @@ def _format_banner() -> str:
 
 def main() -> None:
   """Dispatches `playground` subcommands lazily via `runpy`."""
+  if sys.stderr.isatty():
+    print(_format_banner(), file=sys.stderr)
+
   if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
     print(_USAGE)
     return
@@ -157,14 +162,12 @@ def main() -> None:
     label = f"{sys.argv[0]} {cmd}"
     sys.argv = [label, *sys.argv[2:]]
 
-  if sys.stderr.isatty() and not any(
-      arg in _HELP_FLAGS for arg in sys.argv[1:]
-  ):
-    print(_format_banner(), file=sys.stderr)
-
   try:
     runpy.run_module(module_path, run_name="__main__", alter_sys=True)
   except ModuleNotFoundError as e:
+    if extra is None:
+      # Command has no optional uv extra; surface the real import error.
+      raise
     if e.name is None or e.name.split(".")[0] == "mujoco_playground":
       raise
     sys.exit(

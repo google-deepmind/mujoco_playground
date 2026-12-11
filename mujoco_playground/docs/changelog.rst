@@ -8,6 +8,7 @@ MuJoCo Playground follows `MuJoCo's semantic versioning
 Upcoming Version (not yet released)
 -----------------------------------
 
+- Added ``mujoco_playground.evaluation.registry`` (``EvalRegistry``, ``load``) and ``playground eval`` CLI.
 - Added internal batched evaluation runner under ``mujoco_playground._src.evaluation.runner`` (``EvalSummary``,
   slot-refill ``run_episodes`` over ``gdm_robotics.interfaces.policy.Policy``).
 - Added ``mujoco_playground.evaluation`` loop-agnostic evaluation contract backed by ``TaskLayer.metrics``
