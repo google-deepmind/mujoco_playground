@@ -51,55 +51,6 @@ from reaf.simulation import torch as reaf_sim
 from reaf.simulation.torch import environment
 import torch
 
-_REGISTRY = flags.DEFINE_string(
-    "registry",
-    "",
-    "Optional `module[:attr]` path to an `EvalRegistry` (defaults to"
-    " `:REGISTRY` when `:attr` is omitted, or the global registry if empty).",
-)
-_LIST = flags.DEFINE_bool(
-    "list", False, "List all registered eval ids and exit."
-)
-_EVAL_ID = flags.DEFINE_string("eval_id", "", "Registered eval id to run.")
-_EPISODES = flags.DEFINE_integer("episodes", 1, "Number of episodes to run.")
-_NUM_ENVS = flags.DEFINE_integer(
-    "num_envs",
-    1,
-    "Number of parallel worlds (`nworld`) to step in a batch. Defaults to"
-    " --impl=warp when > 1.",
-)
-_POLICY = flags.DEFINE_enum(
-    "policy",
-    "zero",
-    ["zero", "random"],
-    "Dummy policy to run ('zero' or 'random').",
-)
-_SEED = flags.DEFINE_integer("seed", 0, "Global RNG seed for evaluation.")
-_DEVICE = flags.DEFINE_string(
-    "device", "cpu", "Torch device override (e.g. 'cpu' or 'cuda:0')."
-)
-_IMPL = flags.DEFINE_enum(
-    "impl",
-    None,
-    ["cpp", "warp"],
-    "Optional simulator backend override. Defaults to 'warp' on CUDA or when"
-    " --num_envs > 1, and 'cpp' otherwise.",
-)
-_VIEWER = flags.DEFINE_bool(
-    "viewer",
-    False,
-    "Launch the interactive MuJoCo Studio viewer instead of headless"
-    " evaluation.",
-)
-_PORT = flags.DEFINE_integer(
-    "port", 0, "HTTP port for --viewer (0 picks a free port)."
-)
-_GFX = flags.DEFINE_string(
-    "gfx",
-    "web",
-    'Graphics mode for --viewer ("" for native, "web" for browser).',
-)
-
 
 class _ActionPolicy(gdmr_policy.Policy[torch.Tensor]):
   """Stateless `gdm_robotics` policy backed by a zero-arg action factory."""
@@ -254,83 +205,137 @@ def format_summary(
   return "\n".join(rows)
 
 
-def main(argv: Sequence[str]) -> None:
-  del argv  # Unused.
-  rng.seed(_SEED.value)
-  reg = eval_registry.load(_REGISTRY.value)
+if __name__ == "__main__":
+  # Defined here rather than at module scope so that importing this module (as
+  # tests do) registers no flags; other CLI modules reuse several flag names.
+  _REGISTRY = flags.DEFINE_string(
+      "registry",
+      "",
+      "Optional `module[:attr]` path to an `EvalRegistry` (defaults to"
+      " `:REGISTRY` when `:attr` is omitted, or the global registry if empty).",
+  )
+  _LIST = flags.DEFINE_bool(
+      "list", False, "List all registered eval ids and exit."
+  )
+  _EVAL_ID = flags.DEFINE_string("eval_id", "", "Registered eval id to run.")
+  _EPISODES = flags.DEFINE_integer("episodes", 1, "Number of episodes to run.")
+  _NUM_ENVS = flags.DEFINE_integer(
+      "num_envs",
+      1,
+      "Number of parallel worlds (`nworld`) to step in a batch. Defaults to"
+      " --impl=warp when > 1.",
+  )
+  _POLICY = flags.DEFINE_enum(
+      "policy",
+      "zero",
+      ["zero", "random"],
+      "Dummy policy to run ('zero' or 'random').",
+  )
+  _SEED = flags.DEFINE_integer("seed", 0, "Global RNG seed for evaluation.")
+  _DEVICE = flags.DEFINE_string(
+      "device", "cpu", "Torch device override (e.g. 'cpu' or 'cuda:0')."
+  )
+  _IMPL = flags.DEFINE_enum(
+      "impl",
+      None,
+      ["cpp", "warp"],
+      "Optional simulator backend override. Defaults to 'warp' on CUDA or when"
+      " --num_envs > 1, and 'cpp' otherwise.",
+  )
+  _VIEWER = flags.DEFINE_bool(
+      "viewer",
+      False,
+      "Launch the interactive MuJoCo Studio viewer instead of headless"
+      " evaluation.",
+  )
+  _PORT = flags.DEFINE_integer(
+      "port", 0, "HTTP port for --viewer (0 picks a free port)."
+  )
+  _GFX = flags.DEFINE_string(
+      "gfx",
+      "web",
+      'Graphics mode for --viewer ("" for native, "web" for browser).',
+  )
 
-  if _LIST.value:
-    eval_specs = {eval_id: reg.eval_spec(eval_id) for eval_id in reg.list_ids()}
-    print(format_eval_list(eval_specs))
-    return
+  def main(argv: Sequence[str]) -> None:
+    del argv  # Unused.
+    rng.seed(_SEED.value)
+    reg = eval_registry.load(_REGISTRY.value)
 
-  eval_id = _EVAL_ID.value
-  if not eval_id:
-    raise app.UsageError("Pass --list or --eval_id=<id>.")
+    if _LIST.value:
+      eval_specs = {
+          eval_id: reg.eval_spec(eval_id) for eval_id in reg.list_ids()
+      }
+      print(format_eval_list(eval_specs))
+      return
 
-  num_envs = _NUM_ENVS.value
-  if num_envs <= 0:
-    raise app.UsageError(f"--num_envs must be positive, got {num_envs}.")
-  if _EPISODES.value <= 0:
-    raise app.UsageError(f"--episodes must be positive, got {_EPISODES.value}.")
+    eval_id = _EVAL_ID.value
+    if not eval_id:
+      raise app.UsageError("Pass --list or --eval_id=<id>.")
 
-  eval_spec = reg.eval_spec(eval_id)
-  device = _DEVICE.value
-  impl_flag = _IMPL.value
-  impl: Literal["warp", "cpp"]
-  if impl_flag == "cpp":
-    impl = "cpp"
-  elif impl_flag == "warp":
-    impl = "warp"
-  elif impl_flag is None:
-    impl = "warp" if (device.startswith("cuda") or num_envs > 1) else "cpp"
-  else:
-    raise ValueError(f"Unsupported impl: {impl_flag!r}.")
-  if num_envs > 1 and impl == "cpp":
-    raise app.UsageError(
-        "--impl=cpp only supports --num_envs=1; pass --impl=warp (or omit"
-        " --impl) for batched evaluation."
+    num_envs = _NUM_ENVS.value
+    if num_envs <= 0:
+      raise app.UsageError(f"--num_envs must be positive, got {num_envs}.")
+    if _EPISODES.value <= 0:
+      raise app.UsageError(
+          f"--episodes must be positive, got {_EPISODES.value}."
+      )
+
+    eval_spec = reg.eval_spec(eval_id)
+    device = _DEVICE.value
+    impl_flag = _IMPL.value
+    impl: Literal["warp", "cpp"]
+    if impl_flag == "cpp":
+      impl = "cpp"
+    elif impl_flag == "warp":
+      impl = "warp"
+    elif impl_flag is None:
+      impl = "warp" if (device.startswith("cuda") or num_envs > 1) else "cpp"
+    else:
+      raise ValueError(f"Unsupported impl: {impl_flag!r}.")
+    if num_envs > 1 and impl == "cpp":
+      raise app.UsageError(
+          "--impl=cpp only supports --num_envs=1; pass --impl=warp (or omit"
+          " --impl) for batched evaluation."
+      )
+
+    print(
+        f"Building {eval_spec.id} (nworld={num_envs}, device={device},"
+        f" impl={impl})..."
     )
+    env = evaluation.build_env(
+        eval_spec, nworld=num_envs, device=device, impl=impl
+    )
+    if _POLICY.value == "random":
+      policy = make_random_policy(env, seed=_SEED.value)
+    else:
+      policy = make_zero_policy(env)
 
-  print(
-      f"Building {eval_spec.id} (nworld={num_envs}, device={device},"
-      f" impl={impl})..."
-  )
-  env = evaluation.build_env(
-      eval_spec, nworld=num_envs, device=device, impl=impl
-  )
-  if _POLICY.value == "random":
-    policy = make_random_policy(env, seed=_SEED.value)
-  else:
-    policy = make_zero_policy(env)
+    if _VIEWER.value:
+      launch_viewer(
+          env,
+          policy,
+          instruction=eval_spec.description,
+          port=_PORT.value,
+          gfx=_GFX.value,
+      )
+      return
 
-  if _VIEWER.value:
-    launch_viewer(
+    t0 = time.perf_counter()
+    summary = runner.run_episodes(
         env,
         policy,
-        instruction=eval_spec.description,
-        port=_PORT.value,
-        gfx=_GFX.value,
+        episodes=_EPISODES.value,
     )
-    return
+    wall_time_secs = time.perf_counter() - t0
+    print()
+    print(
+        format_summary(
+            eval_spec.id,
+            summary,
+            num_envs=num_envs,
+            wall_time_secs=wall_time_secs,
+        )
+    )
 
-  t0 = time.perf_counter()
-  summary = runner.run_episodes(
-      env,
-      policy,
-      episodes=_EPISODES.value,
-  )
-  wall_time_secs = time.perf_counter() - t0
-  print()
-  print(
-      format_summary(
-          eval_spec.id,
-          summary,
-          num_envs=num_envs,
-          wall_time_secs=wall_time_secs,
-      )
-  )
-
-
-if __name__ == "__main__":
   app.run(main)

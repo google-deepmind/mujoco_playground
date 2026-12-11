@@ -79,8 +79,11 @@ class RunTest(absltest.TestCase):
     self.assertEqual(extra, {})
     self.assertIsInstance(zero_action, Mapping)
     assert isinstance(zero_action, Mapping)
-    self.assertTrue(torch.all(zero_action["arm"] == 0.0))
-    self.assertTrue(torch.all(zero_action["free"] == 0.0))
+    zero_arm, zero_free = zero_action["arm"], zero_action["free"]
+    assert isinstance(zero_arm, torch.Tensor)
+    assert isinstance(zero_free, torch.Tensor)
+    self.assertTrue(torch.all(zero_arm == 0.0))
+    self.assertTrue(torch.all(zero_free == 0.0))
 
     rand_policy = run.make_random_policy(env, seed=42)
     (rand_action, _), _ = rand_policy.step(
