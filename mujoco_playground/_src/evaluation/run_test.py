@@ -26,15 +26,19 @@ from reaf.simulation.torch import environment
 import torch
 
 
-def _fake_env() -> environment.Environment:
+def _fake_env(action_spec: object = None) -> environment.Environment:
   env = mock.create_autospec(environment.Environment, instance=True)
   env.xpu_device = "cpu"
-  env.action_spec.return_value = {
-      "arm": specs.BoundedArray(
-          shape=(1, 3), dtype=np.float32, minimum=-0.5, maximum=0.5
-      ),
-      "free": specs.Array(shape=(1, 2), dtype=np.float32),
-  }
+  env.action_spec.return_value = (
+      action_spec
+      if action_spec is not None
+      else {
+          "arm": specs.BoundedArray(
+              shape=(1, 3), dtype=np.float32, minimum=-0.5, maximum=0.5
+          ),
+          "free": specs.Array(shape=(1, 2), dtype=np.float32),
+      }
+  )
   return env
 
 
@@ -97,6 +101,22 @@ class RunTest(absltest.TestCase):
     self.assertTrue(torch.all(arm <= 0.5))
     self.assertTrue(torch.all(free >= -1.0))
     self.assertTrue(torch.all(free <= 1.0))
+
+    # Leaf action_spec (e.g. custom ActionSpaceAdapter).
+    leaf_env = _fake_env(
+        specs.BoundedArray(
+            shape=(1, 2), dtype=np.float32, minimum=-0.25, maximum=0.25
+        )
+    )
+    (leaf_zero, _), _ = run.make_zero_policy(leaf_env).step(timestep, ())
+    assert isinstance(leaf_zero, torch.Tensor)
+    self.assertTrue(torch.all(leaf_zero == 0.0))
+    (leaf_rand, _), _ = run.make_random_policy(leaf_env, seed=0).step(
+        timestep, ()
+    )
+    assert isinstance(leaf_rand, torch.Tensor)
+    self.assertTrue(torch.all(leaf_rand >= -0.25))
+    self.assertTrue(torch.all(leaf_rand <= 0.25))
 
   def test_formatters(self) -> None:
     eval_specs = {

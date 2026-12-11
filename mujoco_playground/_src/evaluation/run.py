@@ -56,7 +56,7 @@ class _ActionPolicy(gdmr_policy.Policy[torch.Tensor]):
   """Stateless `gdm_robotics` policy backed by a zero-arg action factory."""
 
   def __init__(
-      self, action_fn: Callable[[], Mapping[str, torch.Tensor]]
+      self, action_fn: Callable[[], gdmr_types.PyTree[torch.Tensor]]
   ) -> None:
     self._action_fn = action_fn
 
@@ -65,7 +65,7 @@ class _ActionPolicy(gdmr_policy.Policy[torch.Tensor]):
       timestep: dm_env.TimeStep,
       prev_state: gdmr_types.StateStructure[torch.Tensor] = (),
   ) -> tuple[
-      tuple[Mapping[str, torch.Tensor], dict[str, torch.Tensor]],
+      tuple[gdmr_types.PyTree[torch.Tensor], dict[str, torch.Tensor]],
       gdmr_types.StateStructure[torch.Tensor],
   ]:
     del timestep
@@ -139,9 +139,9 @@ def make_zero_policy(
 ) -> gdmr_policy.Policy[torch.Tensor]:
   """Returns a policy that always outputs zero actions."""
   device = str(env.xpu_device)
-  zero_action = {
-      key: _zero_leaf(spec, device) for key, spec in env.action_spec().items()
-  }
+  zero_action = gdmr_types.tree_map(
+      lambda spec: _zero_leaf(spec, device), env.action_spec()
+  )
   return _ActionPolicy(lambda: zero_action)
 
 
@@ -153,11 +153,10 @@ def make_random_policy(
   action_spec = env.action_spec()
   device = str(env.xpu_device)
 
-  def _sample() -> dict[str, torch.Tensor]:
-    return {
-        key: _random_leaf(spec, generator, device)
-        for key, spec in action_spec.items()
-    }
+  def _sample() -> gdmr_types.PyTree[torch.Tensor]:
+    return gdmr_types.tree_map(
+        lambda spec: _random_leaf(spec, generator, device), action_spec
+    )
 
   return _ActionPolicy(_sample)
 
