@@ -8,6 +8,7 @@ MuJoCo Playground follows `MuJoCo's semantic versioning
 Upcoming Version (not yet released)
 -----------------------------------
 
+- Added ``mujoco_playground.tasks.evaluation`` scene helpers and resetters (``scene_utils``, ``KeyframeResetter``, ``HomeResetter``).
 - Added ``mujoco_playground._src.evaluation.composition`` contract for composing scenes, embodiments, and tasks.
 - Added ``mujoco_playground.evaluation.registry`` (``EvalRegistry``, ``load``) and ``playground eval`` CLI.
 - Added internal batched evaluation runner under ``mujoco_playground._src.evaluation.runner`` (``EvalSummary``,
