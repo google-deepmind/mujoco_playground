@@ -83,6 +83,20 @@ class CliTest(absltest.TestCase):
         alter_sys=True,
     )
 
+  def test_dispatch_yam_pick_mesh_deploy(self) -> None:
+    argv = ["playground", "deploy", "yam_pick_mesh", "--mode=sim"]
+    with mock.patch.object(sys, "argv", argv):
+      with mock.patch.object(cli.runpy, "run_module") as mock_run:
+        cli.main()
+      self.assertEqual(
+          sys.argv, ["playground deploy yam_pick_mesh", "--mode=sim"]
+      )
+    mock_run.assert_called_once_with(
+        "mujoco_playground.tasks.manipulation.pick_mesh.yam.deploy.run",
+        run_name="__main__",
+        alter_sys=True,
+    )
+
   def test_banner_on_tty_including_help(self) -> None:
     with mock.patch.dict(os.environ, {"COLORTERM": "truecolor"}, clear=True):
       with mock.patch.object(sys.stderr, "isatty", return_value=True):

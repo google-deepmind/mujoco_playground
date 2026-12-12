@@ -39,3 +39,16 @@ uv run --extra rl playground play rsl_rl \
   --resume_path=/tmp/rslrl_logs/yam_pick_mesh_vision \
   --nworld=20
 ```
+
+## Sim-to-Real Deployment
+
+Deploy a trained checkpoint in single-world simulation or on the real YAM arm
+using `playground deploy yam_pick_mesh` (see [deploy/README.md](deploy/README.md)
+for full hardware setup and flags):
+
+```bash
+uv run --extra yam --extra rl playground deploy yam_pick_mesh \
+  --mode=sim \
+  --impl=cpp \
+  --checkpoint=/tmp/rslrl_logs/yam_pick_mesh_vision
+```

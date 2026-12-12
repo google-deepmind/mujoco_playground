@@ -15,4 +15,5 @@
 """RSL-RL integration submodule."""
 
 from mujoco_playground._src.rl.rsl_rl.checkpoint import get_latest_checkpoint as get_latest_checkpoint
+from mujoco_playground._src.rl.rsl_rl.checkpoint import read_checkpoint as read_checkpoint
 from mujoco_playground._src.rl.rsl_rl.vecenv_wrapper import RslRlVecEnvWrapper as RslRlVecEnvWrapper

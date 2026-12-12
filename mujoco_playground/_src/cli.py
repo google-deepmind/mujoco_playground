@@ -32,6 +32,10 @@ _COMMANDS: dict[
             "mujoco_playground.tasks.manipulation.pick_cube.so101.deploy.run",
             "--extra rl --extra so101",
         ),
+        "yam_pick_mesh": (
+            "mujoco_playground.tasks.manipulation.pick_mesh.yam.deploy.run",
+            "--extra rl --extra yam",
+        ),
     },
     "teleop": {
         "so101": (
@@ -52,7 +56,7 @@ _USAGE = """Usage: playground <command> [target] [flags...]
 Commands:
   train <target>          Train a policy (targets: rsl_rl)
   play <target>           Play a policy in MuJoCo Studio (targets: rsl_rl)
-  deploy <target>         Deploy a policy (targets: so101_pick_cube)
+  deploy <target>         Deploy a policy (targets: so101_pick_cube, yam_pick_mesh)
   teleop <target>         Run leader-follower teleop (targets: so101)
   sysid <target>          Run system identification (targets: so101, yam)
   view_log                View a logged MCAP episode in Rerun

@@ -32,9 +32,15 @@ from typing_extensions import override
 class YamPickResetter(pick_cube_reset.PickCubeResetter):
   """Resetter that sets per-object spawn height and symmetric YAM fingers."""
 
-  def __init__(self, *, table_z_table: Sequence[float], **kwargs) -> None:
+  def __init__(
+      self, *, table_z_table: Sequence[float] | None = None, **kwargs
+  ) -> None:
     super().__init__(**kwargs)
-    self._table_z_values = tuple(float(z) for z in table_z_table)
+    self._table_z_values = (
+        tuple(float(z) for z in table_z_table)
+        if table_z_table is not None
+        else None
+    )
     self._table_z_table: torch.Tensor | None = None
 
   _finger_qpos_ids: torch.Tensor | None = None
@@ -45,10 +51,14 @@ class YamPickResetter(pick_cube_reset.PickCubeResetter):
   def on_startup(self) -> None:
     """Caches YAM finger joint and object z qpos indices."""
     super().on_startup()
-    self._table_z_table = torch.tensor(
-        self._table_z_values, device=self._env.xpu_device, dtype=torch.float32
-    )
     mj_model = self._env.device_layer.sim.mj_model
+    if self._table_z_values is not None:
+      self._table_z_table = torch.tensor(
+          self._table_z_values, device=self._env.xpu_device, dtype=torch.float32
+      )
+      self._object_z_qpos_id = (
+          int(mj_model.joint("cube/cube_freejoint").qposadr.item()) + 2
+      )
     joints = [
         mj_model.joint(f"{yam_sim.ATTACHMENT_PREFIX}{j}")
         for j in yam_sim.FINGER_JOINTS
@@ -63,9 +73,6 @@ class YamPickResetter(pick_cube_reset.PickCubeResetter):
         device=self._env.xpu_device,
         dtype=torch.long,
     )
-    self._object_z_qpos_id = (
-        int(mj_model.joint("cube/cube_freejoint").qposadr.item()) + 2
-    )
 
   @override
   def on_reset(
@@ -75,15 +82,17 @@ class YamPickResetter(pick_cube_reset.PickCubeResetter):
     super().on_reset(config, env_mask)
     assert self._finger_qpos_ids is not None
     assert self._finger_dof_ids is not None
-    assert self._table_z_table is not None
     sim = self._env.device_layer.sim
     sim_data = sim.data
-    shape_dev = self._env.device_layer.get_device("shape")
-    asset_idx = shape_dev.get_measurements(sim)[f"{shape_dev.name}/asset_index"]
-    table_z = self._table_z_table[asset_idx].to(dtype=sim_data.qpos.dtype)
-    sim_data.qpos[:, self._object_z_qpos_id] = torch.where(
-        env_mask, table_z, sim_data.qpos[:, self._object_z_qpos_id]
-    )
+    if self._table_z_table is not None:
+      shape_dev = self._env.device_layer.get_device("shape")
+      asset_idx = shape_dev.get_measurements(sim)[
+          f"{shape_dev.name}/asset_index"
+      ]
+      table_z = self._table_z_table[asset_idx].to(dtype=sim_data.qpos.dtype)
+      sim_data.qpos[:, self._object_z_qpos_id] = torch.where(
+          env_mask, table_z, sim_data.qpos[:, self._object_z_qpos_id]
+      )
     open_pos = noise.sample_uniform(
         (self._env.nworld, 1),
         self._env.xpu_device,

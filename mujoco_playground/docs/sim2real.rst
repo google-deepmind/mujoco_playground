@@ -3,8 +3,7 @@ Sim-to-Real
 
 .. TODO(btaba): Describe how reaf-sim supports sim2real natively.
 
-``tasks/manipulation/pick_cube/so101/deploy`` deploys the vision-based ``SO101PickCubeVision`` policy in simulation
-(``--mode=sim``) and on the physical SO-101 follower arm (``--mode=real``).
+``tasks/manipulation/pick_cube/so101/deploy`` and ``tasks/manipulation/pick_mesh/yam/deploy`` deploy the vision-based ``SO101PickCubeVision`` and ``YamPickMeshVision`` policies in simulation (``--mode=sim``) and on the physical SO-101 or i2rt YAM follower arms (``--mode=real``).
 
 .. list-table::
     :widths: 50 50
@@ -46,6 +45,26 @@ Complete :doc:`robots` first before deploying on hardware:
 
     # 4. Replay logged deployment episodes in Rerun
     uv run --extra real playground view_log
+
+For the i2rt YAM arm (see `tasks/manipulation/pick_mesh/yam/deploy/README.md <https://github.com/google-deepmind/mujoco_playground/blob/main/mujoco_playground/tasks/manipulation/pick_mesh/yam/deploy/README.md>`_):
+
+.. code-block:: bash
+
+    # 1. Train vision policy
+    uv run --extra rl playground train rsl_rl \
+      --env=YamPickMeshVision \
+      --logdir=/tmp/rslrl_logs/yam_pick_mesh_vision
+
+    # 2. Test in simulation
+    uv run --extra yam --extra rl playground deploy yam_pick_mesh \
+      --mode=sim \
+      --impl=cpp \
+      --checkpoint=/tmp/rslrl_logs/yam_pick_mesh_vision
+
+    # 3. Deploy on hardware
+    uv run --extra yam --extra rl playground deploy yam_pick_mesh \
+      --mode=real \
+      --checkpoint=/tmp/rslrl_logs/yam_pick_mesh_vision
 
 Useful Flags
 ------------

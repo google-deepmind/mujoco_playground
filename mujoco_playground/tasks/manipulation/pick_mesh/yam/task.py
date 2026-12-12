@@ -16,6 +16,7 @@
 
 from collections.abc import Sequence
 import functools
+from typing import Literal
 
 import mujoco
 from mujoco_playground._src.objects import primitive
@@ -73,18 +74,20 @@ def _hover_ee_xmat() -> tuple[float, ...]:
 
 def yam_pick_mesh_pixels_env(
     meshes: Sequence[str] = yam_mesh.DEFAULT_MESHES,
+    impl: Literal["cpp", "warp"] = "warp",
 ) -> config.Environment:
   """Vision YAM multi-object pick task configuration.
 
   Args:
-    meshes: Relative XML paths under `aloha_sim/assets` to sample across worlds.
+    meshes: Relative XML paths under `aloha_sim/assets` to sample across worlds
+      when `impl="warp"`.
+    impl: `"warp"` (GPU multi-mesh pool + OptiX) or `"cpp"` (CPU base cube +
+      `MujocoCameraDevice`).
 
   Returns:
     Layered REAF environment configuration for `YamPickMeshVision`.
   """
   cfg = pick_task.pick_cube_pixels_env()
-  assets, rest_z_table = yam_mesh.make_assets(meshes=meshes)
-  table_z_table = tuple(z + 0.005 for z in rest_z_table)
   floor_geom = cfg.base_scene.geom("floor")
   if floor_geom is not None:
     floor_geom.material = ""
@@ -132,19 +135,9 @@ def yam_pick_mesh_pixels_env(
       )
   )
 
-  cfg.device_layer.devices["shape"] = config.Component(
-      sim_device.MultiAssetDevice,
-      body_name="cube/cube",
-      assets=assets,
-      resample_on_reset=True,
-  )
   cfg.device_layer.devices[pick_task.TARGET].attach(
       _target_spec, prefix=pick_task.TARGET
   )
-  cfg.task_layer.feature_producers["object_table_z"] = config.Component(
-      yam_mdp.ObjectTableZ,
-      table_z_table=table_z_table,
-  ).mark_privileged()
 
   num_joints = len(yam_real.JOINTS)
   cfg.task_layer.command_feature_producers["action_history"].runtime_params[
@@ -167,7 +160,7 @@ def yam_pick_mesh_pixels_env(
 
   cfg.resetters["pick_cube"] = config.Component(
       yam_mdp.YamPickResetter,
-      table_z_table=table_z_table,
+      table_z_table=None,
       object_pos_range=((0.22, 0.38), (-0.12, 0.12), (0.022, 0.022)),
       target_pos_range=((0.22, 0.36), (-0.12, 0.12), (0.10, 0.24)),
       resampling_time_range=(4.0, 7.0),
@@ -208,7 +201,7 @@ def yam_pick_mesh_pixels_env(
       ),
   }
 
-  cfg.sim.impl = "warp"
+  cfg.sim.impl = impl
   cfg.sim.nconmax = 512
   cfg.sim.nccdmax = 256
   cfg.sim.njmax = 2048
@@ -225,11 +218,6 @@ def yam_pick_mesh_pixels_env(
       reaching_std=0.025,
       weight=1.5,
   )
-  rewards["lift"] = config.Reward(yam_mdp.reward_object_lift, weight=2.0)
-  rewards["bringing"] = config.Reward(
-      yam_mdp.reward_object_to_target, weight=8.0
-  )
-  rewards["success"] = config.Reward(yam_mdp.reward_object_success, weight=4.0)
   rewards["floor_contact"].params["penalty_scale"] = -0.25
   rewards["action_rate"].params["penalty_scale"] = -0.02
   rewards["joint_vel_hinge"].params["max_vel"] = 1.5
@@ -255,35 +243,76 @@ def yam_pick_mesh_pixels_env(
       weight=0.1,
   )
 
-  metrics = cfg.task_layer.metrics
-  del metrics["cube_lifted"]
-  metrics["object_lifted"] = config.Metric(
-      yam_mdp.metric_object_lifted, reduce="max"
-  )
-  metrics["success"] = config.Metric(
-      yam_mdp.reward_object_success, reduce="last"
-  )
-
-  cfg.device_layer.devices["camera"] = config.Component(
-      sim_device.CameraDevice,
-      cam_name=[yam_sim.WRIST_CAM_FULLNAME],
-      cam_resolution=[(32, 32)],
-      render_rate_hz=1.0 / cfg.sim.control_timestep,
-      render_rgb=True,
-      render_depth=False,
-      enabled_geom_groups=(0, 2),
-      use_precomputed_rays=False,
-      backend="optix",
-  )
   cfg.observation_adapter["camera"] = config.ObsGroup(
       terms={
           "camera": (
               config.Obs(
                   mdp.obs_camera,
                   camera_key=yam_sim.WRIST_CAM_RGB,
+                  downsample_size=(32, 32),
               ).configure(output_shape=(3, 32, 32))
           )
       },
       enable_noise=False,
   )
+
+  render_rate_hz = 1.0 / cfg.sim.control_timestep
+  if impl == "warp":
+    assets, rest_z_table = yam_mesh.make_assets(meshes=meshes)
+    table_z_table = tuple(z + 0.005 for z in rest_z_table)
+    cfg.device_layer.devices["shape"] = config.Component(
+        sim_device.MultiAssetDevice,
+        body_name="cube/cube",
+        assets=assets,
+        resample_on_reset=True,
+    )
+    cfg.task_layer.feature_producers["object_table_z"] = config.Component(
+        yam_mdp.ObjectTableZ,
+        table_z_table=table_z_table,
+    ).mark_privileged()
+    cfg.resetters["pick_cube"].runtime_params["table_z_table"] = table_z_table
+    rewards["lift"] = config.Reward(yam_mdp.reward_object_lift, weight=2.0)
+    rewards["bringing"] = config.Reward(
+        yam_mdp.reward_object_to_target, weight=8.0
+    )
+    rewards["success"] = config.Reward(
+        yam_mdp.reward_object_success, weight=4.0
+    )
+    metrics = cfg.task_layer.metrics
+    del metrics["cube_lifted"]
+    metrics["object_lifted"] = config.Metric(
+        yam_mdp.metric_object_lifted, reduce="max"
+    )
+    metrics["success"] = config.Metric(
+        yam_mdp.reward_object_success, reduce="last"
+    )
+    cfg.device_layer.devices["camera"] = config.Component(
+        sim_device.CameraDevice,
+        cam_name=[yam_sim.WRIST_CAM_FULLNAME],
+        cam_resolution=[(32, 32)],
+        render_rate_hz=render_rate_hz,
+        render_rgb=True,
+        render_depth=False,
+        enabled_geom_groups=(0, 2),
+        use_precomputed_rays=False,
+        backend="optix",
+    )
+  elif impl == "cpp":
+    cfg.sim.xpu_device = "cpu"
+    scene_option = mujoco.MjvOption()
+    # Hide the mocap target marker (group 1) from the wrist camera, matching
+    # `CameraDevice(enabled_geom_groups=(0, 2))` above.
+    scene_option.geomgroup[1] = 0
+    cfg.device_layer.devices["camera"] = config.Component(
+        sim_device.MujocoCameraDevice,
+        camera_name=yam_sim.WRIST_CAM_FULLNAME,
+        width=32,
+        height=32,
+        render_rate_hz=render_rate_hz,
+        scene_option=scene_option,
+        image_output_name_prefix=yam_sim.WRIST_CAM_FULLNAME,
+        rgb_output_name_suffix="_rgb",
+    )
+  else:
+    raise ValueError(f"Unsupported impl {impl!r}; expected 'cpp' or 'warp'.")
   return cfg
