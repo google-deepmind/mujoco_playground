@@ -64,3 +64,22 @@ mujoco.viewer.launch(model, data)
 Use the `home` keyframe for open doors or set `washer_hinge` and
 `dryer_hinge` to zero to close them. The original Taku actuator names
 and order are unchanged.
+
+## Optional costumes
+
+To add a costume in the laundry example, replace the line that compiles
+the model with the following lines. Pick a name from `wardrobe.OUTFITS`.
+
+```python
+from mujoco_playground.robots.dyna_taku.sim import wardrobe
+
+spec = laundry.laundry_scene()
+wardrobe.dress(spec, "chef")
+model = spec.compile()
+```
+
+You can also call `wardrobe.dress` on a fresh `scene.taku()` before adding
+a prefix or attaching it to another scene. The pieces follow the head,
+torso and upper arms. They have zero mass and disabled collisions.
+They can intersect nearby surfaces or obscure camera observations,
+especially with eyewear. Omit the call for the original appearance.
