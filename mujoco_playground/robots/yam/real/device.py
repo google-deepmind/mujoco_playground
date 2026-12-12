@@ -20,6 +20,7 @@ targets and reads the measured pose, in the canonical units of `constant.py`.
 """
 
 from collections.abc import Mapping
+from collections.abc import Sequence
 import datetime
 import sys
 import time
@@ -30,10 +31,12 @@ from typing import TypeAlias
 from dm_env import specs
 from etils import epath
 from gdm_robotics.interfaces import types as gdmr_types
+import mujoco
 from mujoco_playground import real
 from mujoco_playground.robots.yam.real import constant
 from mujoco_playground.robots.yam.real import get_cameras
 from mujoco_playground.robots.yam.real import gs_usb_darwin
+from mujoco_playground.robots.yam.sim import constant as sim_constant
 import numpy as np
 from reaf.common import device_sequence_coordinator
 from reaf.common import time_trigger
@@ -157,6 +160,139 @@ class YamFollowerDevice(reaf_device.Device):
     }
     write_goals(self._robot, goals)
     self._last_cmd_timestamp_ns = time.time_ns()
+
+  def close(self) -> None:
+    _close_robot(self._robot)
+
+
+class YamArmStateDevice(reaf_device.Device):
+  """The arm's measured state, mirroring the simulated `ArticulatedDevice`."""
+
+  def __init__(
+      self,
+      robot: MotorChainRobot,
+      *,
+      home_qpos: Sequence[float] | np.ndarray,
+      control_timestep: float,
+      model: mujoco.MjModel,
+      name: str = constant.ROBOT_STATE,
+  ) -> None:
+    self._robot = robot
+    self._control_timestep = control_timestep
+    self._name = name
+    self._home_qpos = np.array(home_qpos, dtype=np.float32)
+    self._joint_pos: np.ndarray = self._home_qpos.copy()
+    self._joint_vel: np.ndarray = np.zeros(
+        len(constant.JOINTS), dtype=np.float32
+    )
+    self._model = model
+    self._data = mujoco.MjData(model)
+    self._ee_site_id = model.site(sim_constant.EE_SITE).id
+    self._qpos_adr = np.array([
+        model.joint(f"{sim_constant.ATTACHMENT_PREFIX}{j}").qposadr[0]
+        for j in (*constant.ARM_JOINTS, *sim_constant.FINGER_JOINTS)
+    ])
+
+  @property
+  @override
+  def name(self) -> str:
+    return self._name
+
+  @override
+  def measurements_spec(self) -> dict[str, specs.Array]:
+    spec = specs.Array(shape=(len(constant.JOINTS),), dtype=np.float32)
+    return {
+        f"{self._name}/{constant.HOME_QPOS}": spec,
+        f"{self._name}/{constant.JOINT_POS}": spec,
+        f"{self._name}/{constant.JOINT_VEL}": spec,
+        "ee/xpos": specs.Array(shape=(3,), dtype=np.float32),
+        "ee/xmat": specs.Array(shape=(9,), dtype=np.float32),
+    }
+
+  @override
+  def get_measurements(self) -> Mapping[str, Any]:
+    """Reads joint sensors and computes forward kinematics."""
+    joints = read_joints(self._robot)
+    joints[constant.GRIPPER_JOINT] = sim_constant.gripper_norm_to_m(
+        joints[constant.GRIPPER_JOINT]
+    )
+    joint_pos = np.array(
+        [joints[joint] for joint in constant.JOINTS], dtype=np.float32
+    )
+    self._joint_vel = (joint_pos - self._joint_pos) / self._control_timestep
+    self._joint_pos = joint_pos
+    self._data.qpos[self._qpos_adr] = np.append(joint_pos, joint_pos[-1])
+    mujoco.mj_kinematics(self._model, self._data)
+    return {
+        f"{self._name}/{constant.HOME_QPOS}": self._home_qpos,
+        f"{self._name}/{constant.JOINT_POS}": self._joint_pos,
+        f"{self._name}/{constant.JOINT_VEL}": self._joint_vel,
+        "ee/xpos": self._data.site_xpos[self._ee_site_id].astype(np.float32),
+        "ee/xmat": self._data.site_xmat[self._ee_site_id].astype(np.float32),
+    }
+
+  @override
+  def commands_spec(self) -> Dict[str, gdmr_types.AnyArraySpec]:
+    return {}
+
+  @override
+  def set_commands(self, commands: Mapping[str, gdmr_types.ArrayType]) -> None:
+    del commands
+
+
+class YamArmActuatorDevice(reaf_device.Device):
+  """The arm's position actuators, mirroring the simulated `ActuatorDevice`."""
+
+  def __init__(self, robot: MotorChainRobot, name: str = "robot") -> None:
+    self._robot = robot
+    self._name = name
+    self._ctrl_key = f"{name}/ctrl"
+    bounds = {
+        **constant.JOINT_LIMITS,
+        constant.GRIPPER_JOINT: sim_constant.GRIPPER_CTRL_M_RANGE,
+    }
+    self._minimum, self._maximum = (
+        np.array(b, dtype=np.float32)
+        for b in zip(*(bounds[joint] for joint in constant.JOINTS), strict=True)
+    )
+
+  @property
+  @override
+  def name(self) -> str:
+    return self._name
+
+  def write(self, joint_pos: np.ndarray) -> None:
+    """Sends position targets (arm rad, gripper MJCF meters) to the robot."""
+    goals = dict(
+        zip(constant.JOINTS, (float(v) for v in joint_pos), strict=True)
+    )
+    goals[constant.GRIPPER_JOINT] = sim_constant.gripper_ctrl_to_norm(
+        goals[constant.GRIPPER_JOINT]
+    )
+    write_goals(self._robot, goals)
+
+  @override
+  def measurements_spec(self) -> Dict[str, specs.Array]:
+    return {}
+
+  @override
+  def get_measurements(self) -> Mapping[str, gdmr_types.ArrayType]:
+    return {}
+
+  @override
+  def commands_spec(self) -> Dict[str, Any]:
+    return {
+        self._ctrl_key: specs.BoundedArray(
+            shape=(len(constant.JOINTS),),
+            dtype=np.float32,
+            minimum=self._minimum,
+            maximum=self._maximum,
+        )
+    }
+
+  @override
+  def set_commands(self, commands: Mapping[str, gdmr_types.ArrayType]) -> None:
+    self.write(np.asarray(commands[self._ctrl_key], dtype=np.float32))
 
   def close(self) -> None:
     _close_robot(self._robot)

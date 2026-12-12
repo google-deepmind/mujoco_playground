@@ -23,8 +23,11 @@ from unittest import mock
 
 from absl.testing import absltest
 from etils import epath
+import mujoco
 from mujoco_playground.robots.yam.real import constant
 from mujoco_playground.robots.yam.real import device
+from mujoco_playground.robots.yam.sim import constant as sim_constant
+from mujoco_playground.robots.yam.sim import scene as yam_scene
 import numpy as np
 
 
@@ -156,6 +159,98 @@ class YamFollowerDeviceTest(absltest.TestCase):
     self.assertTrue(self.robot._stop_event.is_set())
     self.assertFalse(self.robot.motor_chain.running)
     self.assertTrue(self.robot.closed)
+
+
+class YamArmDevicesTest(absltest.TestCase):
+
+  def test_arm_state_device(self) -> None:
+    spec = mujoco.MjSpec()
+    spec.attach(
+        yam_scene.yam_linear_4310(),
+        prefix=sim_constant.ATTACHMENT_PREFIX,
+        frame=spec.worldbody.add_frame(),
+    )
+    model = spec.compile()
+    home = np.array(
+        [*constant.HOVER_POSE[:6], sim_constant.GRIPPER_M_RANGE[1]],
+        dtype=np.float32,
+    )
+    robot = _FakeRobot(constant.HOVER_POSE)
+    dev = device.YamArmStateDevice(
+        robot, home_qpos=home, control_timestep=0.04, model=model
+    )
+    self.assertEqual(
+        set(dev.measurements_spec()),
+        {
+            "robot_state/home_qpos",
+            "robot_state/joint_pos",
+            "robot_state/joint_vel",
+            "ee/xpos",
+            "ee/xmat",
+        },
+    )
+
+    meas0 = dev.get_measurements()
+    np.testing.assert_allclose(meas0["robot_state/home_qpos"], home)
+    np.testing.assert_allclose(meas0["robot_state/joint_pos"], home)
+    np.testing.assert_allclose(meas0["robot_state/joint_vel"], np.zeros(7))
+
+    ref = mujoco.MjData(model)
+    for name, val in zip(constant.ARM_JOINTS, home[:6], strict=True):
+      ref.joint(f"{sim_constant.ATTACHMENT_PREFIX}{name}").qpos = val
+    for name in sim_constant.FINGER_JOINTS:
+      ref.joint(f"{sim_constant.ATTACHMENT_PREFIX}{name}").qpos = home[-1]
+    mujoco.mj_kinematics(model, ref)
+    site_id = model.site(sim_constant.EE_SITE).id
+    np.testing.assert_allclose(
+        meas0["ee/xpos"], ref.site_xpos[site_id], atol=1e-6
+    )
+    np.testing.assert_allclose(
+        meas0["ee/xmat"], ref.site_xmat[site_id], atol=1e-6
+    )
+
+    robot.positions[0] += 0.08
+    robot.positions[-1] = 0.5
+    meas1 = dev.get_measurements()
+    grip_m = sim_constant.gripper_norm_to_m(0.5)
+    np.testing.assert_allclose(
+        meas1["robot_state/joint_pos"][-1], grip_m, atol=1e-6
+    )
+    np.testing.assert_allclose(
+        meas1["robot_state/joint_vel"][0], 2.0, atol=1e-5
+    )
+    np.testing.assert_allclose(
+        meas1["robot_state/joint_vel"][-1],
+        (grip_m - home[-1]) / 0.04,
+        atol=1e-5,
+    )
+
+  def test_arm_actuator_device(self) -> None:
+    robot = _FakeRobot()
+    dev = device.YamArmActuatorDevice(robot)
+    ctrl_spec = dev.commands_spec()["robot/ctrl"]
+    self.assertEqual(ctrl_spec.shape, (7,))
+    np.testing.assert_allclose(
+        (ctrl_spec.minimum[-1], ctrl_spec.maximum[-1]),
+        sim_constant.GRIPPER_CTRL_M_RANGE,
+    )
+
+    cmd = np.array(
+        [*constant.READY_POSE[:6], sim_constant.GRIPPER_CTRL_M_RANGE[1]],
+        dtype=np.float32,
+    )
+    dev.set_commands({"robot/ctrl": cmd})
+    assert robot.written is not None
+    np.testing.assert_allclose(
+        robot.written[:6], constant.READY_POSE[:6], atol=1e-5
+    )
+    np.testing.assert_allclose(robot.written[-1], 1.0, atol=1e-5)
+
+    cmd[-1] = sim_constant.GRIPPER_CTRL_M_RANGE[0]
+    dev.set_commands({"robot/ctrl": cmd})
+    np.testing.assert_allclose(robot.written[-1], 0.0, atol=1e-5)
+    dev.close()
+    self.assertTrue(robot.closed)
 
 
 class WristCameraDeviceTest(absltest.TestCase):
