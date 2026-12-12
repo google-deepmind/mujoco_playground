@@ -33,6 +33,7 @@ from mujoco_playground.tasks.agentic.tabletop_v0 import agent
 from mujoco_playground.tasks.agentic.tabletop_v0 import calibration
 from mujoco_playground.tasks.agentic.tabletop_v0 import embodiment
 from mujoco_playground.tasks.agentic.tabletop_v0 import env as agentic_env
+from mujoco_playground.tasks.agentic.tabletop_v0 import mdp
 from mujoco_playground.tasks.agentic.tabletop_v0 import task as agentic_task
 import numpy as np
 from PIL import Image
@@ -356,6 +357,185 @@ robot.home()
     follower.close.assert_not_called()
     camera.close.assert_called_once()
 
+  def test_check_stacked_ordered(self):
+    emb = embodiment.get("yam")
+    base_feats = {
+        mdp.QPOS_KEY: torch.tensor(
+            [[0.0] * emb.n_arm + [emb.gripper_obs_range[1]]]
+        ),
+        mdp.EE_XPOS_KEY: torch.tensor([[0.2, 0.0, 0.3]]),
+    }
+    ordered_feats = {
+        **base_feats,
+        "red/xpos": torch.tensor([[0.30, 0.0, 0.015]]),
+        "green/xpos": torch.tensor([[0.30, 0.0, 0.045]]),
+        "blue/xpos": torch.tensor([[0.30, 0.0, 0.075]]),
+    }
+    swapped_feats = {
+        **base_feats,
+        "red/xpos": torch.tensor([[0.30, 0.0, 0.045]]),
+        "green/xpos": torch.tensor([[0.30, 0.0, 0.015]]),
+        "blue/xpos": torch.tensor([[0.30, 0.0, 0.075]]),
+    }
+    keys = ["red/xpos", "green/xpos", "blue/xpos"]
+    kw = {
+        "object_keys": keys,
+        "gripper_range": emb.gripper_obs_range,
+        "released_norm": emb.gripper_released_norm,
+    }
+    self.assertTrue(
+        bool(mdp.check_stacked(ordered_feats, ordered=True, **kw).item())
+    )
+    self.assertFalse(
+        bool(mdp.check_stacked(swapped_feats, ordered=True, **kw).item())
+    )
+    self.assertTrue(
+        bool(mdp.check_stacked(swapped_feats, ordered=False, **kw).item())
+    )
+
+  def test_check_contained_excluded(self):
+    emb = embodiment.get("yam")
+    base = {
+        mdp.QPOS_KEY: torch.tensor(
+            [[0.0] * emb.n_arm + [emb.gripper_obs_range[1]]]
+        ),
+        mdp.EE_XPOS_KEY: torch.tensor([[0.2, 0.0, 0.3]]),
+        "bowl/xpos": torch.tensor([[0.30, 0.0, 0.02]]),
+        "green/xpos": torch.tensor([[0.30, 0.0, 0.03]]),
+    }
+    kw = {
+        "object_keys": ["green/xpos"],
+        "excluded_keys": ["red/xpos"],
+        "anchor_key": "bowl/xpos",
+        "xy_radius": 0.045,
+        "z_min": -0.03,
+        "z_max": 0.07,
+        "gripper_range": emb.gripper_obs_range,
+        "released_norm": emb.gripper_released_norm,
+    }
+    clean = {**base, "red/xpos": torch.tensor([[0.20, 0.10, 0.015]])}
+    contaminated = {**base, "red/xpos": torch.tensor([[0.31, 0.01, 0.03]])}
+    self.assertTrue(bool(mdp.check_contained(clean, **kw).item()))
+    self.assertFalse(bool(mdp.check_contained(contaminated, **kw).item()))
+
+  def test_check_upright_and_check_all(self):
+    emb = embodiment.get("yam")
+    base = {
+        mdp.QPOS_KEY: torch.tensor(
+            [[0.0] * emb.n_arm + [emb.gripper_obs_range[1]]]
+        ),
+        mdp.EE_XPOS_KEY: torch.tensor([[0.2, 0.0, 0.3]]),
+        "bowl/xpos": torch.tensor([[0.30, -0.08, 0.02]]),
+        "plate/xpos": torch.tensor([[0.30, 0.08, 0.01]]),
+    }
+    wall_up = {**base, "wall/xpos": torch.tensor([[0.28, 0.0, 0.060]])}
+    wall_down = {**base, "wall/xpos": torch.tensor([[0.28, 0.04, 0.015]])}
+    self.assertTrue(
+        bool(
+            mdp.check_upright(
+                wall_up, object_keys=["wall/xpos"], z_min=0.052
+            ).item()
+        )
+    )
+    self.assertFalse(
+        bool(
+            mdp.check_upright(
+                wall_down, object_keys=["wall/xpos"], z_min=0.052
+            ).item()
+        )
+    )
+    checks = (
+        (
+            mdp.check_contained,
+            {
+                "object_keys": ["banana/xpos"],
+                "excluded_keys": ["cube/xpos"],
+                "anchor_key": "bowl/xpos",
+                "xy_radius": 0.05,
+                "z_min": -0.03,
+                "z_max": 0.07,
+            },
+        ),
+        (
+            mdp.check_contained,
+            {
+                "object_keys": ["cube/xpos"],
+                "excluded_keys": ["banana/xpos"],
+                "anchor_key": "plate/xpos",
+                "xy_radius": 0.048,
+                "z_min": -0.01,
+                "z_max": 0.05,
+            },
+        ),
+        (mdp.check_upright, {"object_keys": ["wall/xpos"], "z_min": 0.052}),
+    )
+    kw = {
+        "checks": checks,
+        "gripper_range": emb.gripper_obs_range,
+        "released_norm": emb.gripper_released_norm,
+    }
+    swapped_up = {
+        **wall_up,
+        "banana/xpos": torch.tensor([[0.30, -0.08, 0.03]]),
+        "cube/xpos": torch.tensor([[0.30, 0.08, 0.025]]),
+    }
+    swapped_down = {**swapped_up, "wall/xpos": wall_down["wall/xpos"]}
+    initial = {
+        **wall_up,
+        "cube/xpos": torch.tensor([[0.30, -0.08, 0.03]]),
+        "banana/xpos": torch.tensor([[0.30, 0.08, 0.025]]),
+    }
+    self.assertTrue(bool(mdp.check_all(swapped_up, **kw).item()))
+    self.assertFalse(bool(mdp.check_all(swapped_down, **kw).item()))
+    self.assertFalse(bool(mdp.check_all(initial, **kw).item()))
+
+  def test_check_usb_plugged_rotated(self):
+    emb = embodiment.get("yam")
+    theta = float(np.radians(35.0))
+    q_port = torch.tensor([[np.cos(theta / 2), 0.0, 0.0, np.sin(theta / 2)]])
+    q_bad = torch.tensor([[1.0, 0.0, 0.0, 0.0]])
+    base = {
+        mdp.QPOS_KEY: torch.tensor(
+            [[0.0] * emb.n_arm + [emb.gripper_obs_range[1]]]
+        ),
+        mdp.EE_XPOS_KEY: torch.tensor([[0.2, 0.0, 0.3]]),
+        "usb_port/xpos": torch.tensor([[0.35, 0.0, 0.022]]),
+        "usb_port/xquat": q_port,
+    }
+    kw = {
+        "usb_key": "usb/xpos",
+        "port_key": "usb_port/xpos",
+        "port_quat_key": "usb_port/xquat",
+        "usb_quat_key": "usb/xquat",
+        "dx_range": (-0.048, 0.015),
+        "y_tol": 0.016,
+        "dz_range": (-0.016, 0.016),
+        "yaw_tol": 0.35,
+        "gripper_range": emb.gripper_obs_range,
+        "released_norm": emb.gripper_released_norm,
+    }
+    # Plugged along the rotated -X port entrance axis and yaw-aligned.
+    plugged = {
+        **base,
+        "usb/xpos": torch.tensor([[
+            0.35 - 0.03 * np.cos(theta),
+            -0.03 * np.sin(theta),
+            0.022,
+        ]]),
+        "usb/xquat": q_port,
+    }
+    # Same position, wrong USB yaw (world-axis 0 deg instead of 35 deg).
+    wrong_yaw = {**plugged, "usb/xquat": q_bad}
+    # Offset along world -X instead of rotated port axis (fails lateral check).
+    world_axis_only = {
+        **base,
+        "usb/xpos": torch.tensor([[0.35 - 0.035, 0.0, 0.022]]),
+        "usb/xquat": q_port,
+    }
+    self.assertTrue(bool(mdp.check_usb_plugged(plugged, **kw).item()))
+    self.assertFalse(bool(mdp.check_usb_plugged(wrong_yaw, **kw).item()))
+    self.assertFalse(bool(mdp.check_usb_plugged(world_axis_only, **kw).item()))
+
 
 class OracleTest(parameterized.TestCase):
 
@@ -390,6 +570,28 @@ class OracleTest(parameterized.TestCase):
     self.assertTrue(
         success, f"{robot}/cube_in_bowl not solved in {steps} steps"
     )
+
+  @parameterized.parameters(
+      ("yam", "pick_in_clutter"),
+      ("yam", "reverse_stack"),
+      ("yam", "lift_over_wall"),
+      ("yam", "swap_containers"),
+      ("yam", "angled_usb_in_port"),
+      ("so101", "pick_in_clutter"),
+      ("so101", "reverse_stack"),
+      ("so101", "lift_over_wall"),
+      ("so101", "swap_containers"),
+  )
+  def test_oracle_solves_hard_tasks(self, robot, task_name):
+    task = agentic_task.TASKS[task_name]
+    env = self._create_sim_env(
+        task=task_name, robot=robot, episode_length_secs=60.0
+    )
+    try:
+      success, steps = run_oracle_episode(env, task, robot)
+    finally:
+      env.close()
+    self.assertTrue(success, f"{robot}/{task_name} not solved in {steps} steps")
 
 
 if __name__ == "__main__":
