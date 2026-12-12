@@ -80,7 +80,7 @@ Multi-Asset Worlds
 
 ``YamPickMeshVision`` (``tasks/manipulation/pick_mesh/yam``) uses :class:`~reaf.simulation.torch.MultiAssetDevice` to
 swap across 110 scanned YCB and GSO meshes from ``aloha_sim`` across parallel GPU worlds and resample objects on reset,
-training an i2rt YAM arm from a ``32x32`` wrist camera.
+training an i2rt YAM arm from a ``64x64`` wrist camera.
 
 .. image:: https://www.gstatic.com/reaf-sim/demos/yam_pick_mesh_vision/0/yam_pick_mesh_vision.webp
     :align: center

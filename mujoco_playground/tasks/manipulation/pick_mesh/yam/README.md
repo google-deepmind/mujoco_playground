@@ -1,7 +1,7 @@
 # Multi-Asset Worlds
 
 `YamPickMeshVision` trains an I2RT YAM arm to grasp and lift 110 scanned YCB and
-GSO objects from `aloha_sim` using a `32x32` wrist camera. Each parallel GPU
+GSO objects from `aloha_sim` using a `64x64` wrist camera. Each parallel GPU
 world samples a distinct mesh, texture, and inertia via `MultiAssetDevice` and
 resamples objects on reset without recompiling the scene.
 
@@ -19,8 +19,8 @@ uv run --extra rl playground train rsl_rl \
   --logdir=/tmp/rslrl_logs/yam_pick_mesh_vision
 ```
 
-Training converges in around 6 minutes on an NVIDIA RTX PRO 6000 Blackwell with
-OptiX rendering.
+Training converges in around 15-20 minutes on an NVIDIA RTX PRO 6000 Blackwell
+with OptiX rendering.
 
 Monitor training curves in TensorBoard:
 

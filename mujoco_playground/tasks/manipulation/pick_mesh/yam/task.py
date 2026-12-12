@@ -16,6 +16,7 @@
 
 from collections.abc import Sequence
 import functools
+from typing import Any
 from typing import Literal
 
 import mujoco
@@ -29,8 +30,10 @@ from mujoco_playground.tasks.manipulation.pick_mesh.yam import mdp as yam_mdp
 from mujoco_playground.tasks.manipulation.pick_mesh.yam import mesh as yam_mesh
 from reaf.simulation import torch as sim_device
 from reaf.simulation.torch import flat_scene as config
+from reaf.simulation.torch import model_randomization
 from reaf.simulation.torch import noise
 from reaf.simulation.torch import processors
+import torch
 
 _YAM_HOME_QPOS = (
     *map(float, yam_real.HOVER_POSE[:6]),
@@ -70,6 +73,43 @@ def _hover_ee_xmat() -> tuple[float, ...]:
     mj_data.joint(finger).qpos = yam_sim.GRIPPER_M_RANGE[1]
   mujoco.mj_forward(model, mj_data)
   return tuple(float(elem) for elem in mj_data.site(yam_sim.EE_SITE_NAME).xmat)
+
+
+def _sample_floor_rgb(n: int, device: torch.device) -> torch.Tensor:
+  """Samples floor colors covering wood desks, gray mats, and general tables."""
+  u = functools.partial(noise.sample_uniform, device=device)
+  # Gray mats and desks.
+  gray = u((n, 1), low=0.12, high=0.87) + u((n, 3), low=-0.02, high=0.02)
+  # Wood desks.
+  red = u((n, 1), low=0.30, high=0.95) * u((n, 1), low=0.80, high=1.00)
+  green = red * u((n, 1), low=0.60, high=0.75)
+  blue = green * u((n, 1), low=0.45, high=0.65)
+  wood = torch.cat([red, green, blue], dim=-1).clamp(0.08, 0.92)
+  # Anything else like white and black table tops.
+  other = u((n, 3), low=0.10, high=0.90)
+  p = u((n, 1), low=0.0, high=1.0)
+  return torch.where(p < 0.40, gray, torch.where(p < 0.75, wood, other))
+
+
+def randomize_floor_geom_rgba(
+    model: Any,
+    spec: mujoco.MjSpec,
+    device: torch.device,
+    *,
+    floor_pattern: str = "floor",
+    env_mask: torch.Tensor | None = None,
+) -> None:
+  """Randomizes the table/floor RGB while preserving textured mesh assets."""
+  floor_rgb = _sample_floor_rgb(model.nworld, device)
+  floor_bound = model.bind_pattern(
+      spec, mujoco.mjtObj.mjOBJ_GEOM, floor_pattern
+  )
+  new_rgba = floor_bound.geom_rgba.clone()
+  rgb = floor_rgb.unsqueeze(1)
+  if new_rgba[..., :3].ndim < rgb.ndim:
+    rgb = rgb.squeeze(1)
+  new_rgba[..., :3] = rgb
+  floor_bound.set("geom_rgba", new_rgba, env_mask=env_mask)
 
 
 def yam_pick_mesh_pixels_env(
@@ -201,6 +241,14 @@ def yam_pick_mesh_pixels_env(
       ),
   }
 
+  cfg.device_layer.command_processors = {
+      "control_delay": config.Component(
+          processors.StochasticSubstepCommands,
+          keys="robot/ctrl",
+          delay=(0.000, 0.004),
+      ),
+  }
+
   cfg.sim.impl = impl
   cfg.sim.nconmax = 512
   cfg.sim.nccdmax = 256
@@ -233,15 +281,58 @@ def yam_pick_mesh_pixels_env(
       home_qpos_key=f"robot_state/{yam_real.HOME_QPOS}",
       num_arm_joints=yam_real.NUM_ARM_JOINTS,
       std=1.0,
-      weight=0.1,
+      weight=0.5,
   )
   rewards["ee_nominal_orientation"] = config.Reward(
       mdp.reward_ee_nominal_orientation,
       xmat_key="ee/xmat",
       nominal_xmat=_hover_ee_xmat(),
-      std=0.5,
-      weight=0.1,
+      std=1.0,
+      weight=0.5,
   )
+
+  # Static workspace center for overhead room lights and realistic shadows.
+  cfg.base_scene.worldbody.add_body(
+      name="workspace_center", pos=[0.28, 0.0, 0.0]
+  )
+
+  # Dim headlight so shadows cast onto the desk under the arm stay visible and
+  # total diffuse exposure covers dimmer indoor lighting without clipping.
+  headlight = cfg.base_scene.visual.headlight
+  if headlight is not None:
+    headlight.diffuse = [0.08, 0.08, 0.08]
+    headlight.ambient = [0.12, 0.12, 0.12]
+
+  # Overhead key light above the arm/workspace casting realistic shadows.
+  key_light = cfg.base_scene.light("light")
+  key_light.pos = [0.28, 0.0, 1.8]
+  key_light.mode = mujoco.mjtCamLight.mjCAMLIGHT_TARGETBODY
+  key_light.targetbody = "workspace_center"
+  key_light.diffuse = [0.48, 0.48, 0.48]
+  key_light.castshadow = True
+
+  # Front fill light casts directional shadow across table for arm/wrist shadow.
+  fill_light = cfg.base_scene.light("front_fill")
+  fill_light.pos = [0.1, -1.0, 1.2]
+  fill_light.diffuse = [0.20, 0.20, 0.20]
+  fill_light.castshadow = True
+
+  # Left and right room fill lights targeting fixed workspace center.
+  left_light = cfg.base_scene.worldbody.add_light(name="left_room_light")
+  left_light.pos = [-0.7, 0.1, 1.2]
+  left_light.mode = mujoco.mjtCamLight.mjCAMLIGHT_TARGETBODY
+  left_light.targetbody = "workspace_center"
+  left_light.diffuse = [0.16, 0.16, 0.16]
+  left_light.specular = [0.05, 0.05, 0.05]
+  left_light.castshadow = False
+
+  right_light = cfg.base_scene.worldbody.add_light(name="right_room_light")
+  right_light.pos = [0.7, 0.1, 1.2]
+  right_light.mode = mujoco.mjtCamLight.mjCAMLIGHT_TARGETBODY
+  right_light.targetbody = "workspace_center"
+  right_light.diffuse = [0.16, 0.16, 0.16]
+  right_light.specular = [0.05, 0.05, 0.05]
+  right_light.castshadow = False
 
   cfg.observation_adapter["camera"] = config.ObsGroup(
       terms={
@@ -249,12 +340,87 @@ def yam_pick_mesh_pixels_env(
               config.Obs(
                   mdp.obs_camera,
                   camera_key=yam_sim.WRIST_CAM_RGB,
-                  downsample_size=(32, 32),
-              ).configure(output_shape=(3, 32, 32))
+                  downsample_size=(64, 64),
+                  pixel_noise_std=0.02,
+              ).configure(output_shape=(3, 64, 64))
           )
       },
       enable_noise=False,
   )
+
+  visual_dr_terms = {
+      # Strip textures from the floor geom for flat RGBA colors while
+      # preserving robot materials and the 110 scanned mesh textures.
+      "override_flat_materials": config.Term(
+          mdp.override_flat_materials,
+          patterns=("floor",),
+      ),
+      # Randomize robot base z-height at startup for mounting height offsets.
+      "robot_base_pos": config.Term(
+          model_randomization.randomize_field,
+          field="body_pos",
+          pattern=f"{yam_sim.ATTACHMENT_PREFIX}{yam_sim.BASE_BODY}",
+          noise={
+              2: noise.Noise(
+                  dist=noise.Uniform(low=-0.0025, high=0.0025),
+                  op="add",
+              ),
+          },
+      ),
+      # Randomize table/floor RGB (wood desks, gray mats, tables) on reset.
+      "geom_rgba_floor": config.Term(
+          randomize_floor_geom_rgba,
+          floor_pattern="floor",
+          trigger="reset",
+      ),
+      # Perturb 3D light positions to vary shadow angles and highlights.
+      "light_pos": config.Term(
+          model_randomization.randomize_field,
+          field="light_pos",
+          pattern=".*",
+          noise=noise.uniform(-0.25, 0.25, op="add"),
+      ),
+      # Perturb aiming directions of all scene lights.
+      "light_dir": config.Term(
+          model_randomization.randomize_field,
+          field="light_dir",
+          pattern=".*",
+          noise=noise.uniform(-0.35, 0.35, op="add"),
+      ),
+      # Scale diffuse brightness of all scene lights for varying illumination.
+      "light_diffuse": config.Term(
+          model_randomization.randomize_field,
+          field="light_diffuse",
+          pattern=".*",
+          noise=noise.uniform(0.40, 1.35, op="scale"),
+      ),
+      # Perturb wrist camera 3D mounting position relative to the wrist link.
+      "cam_pos": config.Term(
+          model_randomization.randomize_field,
+          field="cam_pos",
+          pattern=yam_sim.WRIST_CAM_FULLNAME,
+          noise={
+              0: noise.uniform(-0.005, 0.005, op="add"),
+              1: noise.uniform(-0.005, 0.005, op="add"),
+              2: noise.uniform(-0.005, 0.005, op="add"),
+          },
+      ),
+      # Perturb wrist camera mounting orientation.
+      "cam_quat": config.Term(
+          model_randomization.randomize_quat,
+          field="cam_quat",
+          pattern=yam_sim.WRIST_CAM_FULLNAME,
+          max_angle_degrees=4.0,
+      ),
+      # Scale wrist camera vertical FOV for lens intrinsics variance.
+      "cam_fovy": config.Term(
+          model_randomization.randomize_field,
+          field="cam_fovy",
+          pattern=yam_sim.WRIST_CAM_FULLNAME,
+          noise=noise.uniform(0.9, 1.1, op="scale"),
+      ),
+  }
+  dr_terms.update(visual_dr_terms)
 
   render_rate_hz = 1.0 / cfg.sim.control_timestep
   if impl == "warp":
@@ -289,12 +455,14 @@ def yam_pick_mesh_pixels_env(
     cfg.device_layer.devices["camera"] = config.Component(
         sim_device.CameraDevice,
         cam_name=[yam_sim.WRIST_CAM_FULLNAME],
-        cam_resolution=[(32, 32)],
+        cam_resolution=[(64, 64)],
         render_rate_hz=render_rate_hz,
         render_rgb=True,
         render_depth=False,
         enabled_geom_groups=(0, 2),
+        # Activates camera domain randomization.
         use_precomputed_rays=False,
+        use_shadows=True,
         backend="optix",
     )
   elif impl == "cpp":
@@ -306,8 +474,8 @@ def yam_pick_mesh_pixels_env(
     cfg.device_layer.devices["camera"] = config.Component(
         sim_device.MujocoCameraDevice,
         camera_name=yam_sim.WRIST_CAM_FULLNAME,
-        width=32,
-        height=32,
+        width=64,
+        height=64,
         render_rate_hz=render_rate_hz,
         scene_option=scene_option,
         image_output_name_prefix=yam_sim.WRIST_CAM_FULLNAME,

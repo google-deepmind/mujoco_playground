@@ -138,7 +138,7 @@ class PickMeshEnvTest(absltest.TestCase):
     )
 
     # Real device layer measurements are a subset of sim; shared keys must match
-    # (except raw camera capture shape, which obs_camera downsamples to 32x32).
+    # (except raw camera capture shape, which obs_camera downsamples to 64x64).
     sim_meas = sim_env.device_layer.get_measurements()
     real_meas = real_env.device_layer.get_measurements()
     self.assertContainsSubset(real_meas.keys(), sim_meas.keys())
@@ -267,7 +267,7 @@ class PickMeshEnvTest(absltest.TestCase):
     )
     timestep = env.reset()
     self.assertEqual(
-        tuple(timestep.observation["camera"].shape), (1, 3, 32, 32)
+        tuple(timestep.observation["camera"].shape), (1, 3, 64, 64)
     )
 
 
