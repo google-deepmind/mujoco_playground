@@ -509,6 +509,17 @@ _DERIVED_WARP_DATA_QUATS: dict[str, str] = {
 }
 
 
+def _is_derived_from_quat(name: str) -> bool:
+  """Whether MuJoCo Warp Data stores this rotation matrix only as a quaternion.
+
+  The installed version cannot answer this: the PyPI 4.0.1 wheel keeps the
+  matrix fields, while the `deepmind` branch drops them and is also 4.0.1.
+  """
+  return (
+      name in _DERIVED_WARP_DATA_QUATS and name not in mjw.Data.__annotations__
+  )
+
+
 class DerivedQuatMatrixTensor(TorchTensor):
   """Derives 3x3 rotation matrices on read from a wrapped quaternion tensor."""
 
@@ -631,10 +642,7 @@ class TorchWrapper(Generic[T], NoSetAttr):
       return self._tensor_cache[name]
 
     _check_mjfield_support(self._obj_type, name)
-    if (
-        self._obj_type == MjObjType.MJW_DATA
-        and name in _DERIVED_WARP_DATA_QUATS
-    ):
+    if self._obj_type == MjObjType.MJW_DATA and _is_derived_from_quat(name):
       derived_val = DerivedQuatMatrixTensor(
           self.__getattr__(_DERIVED_WARP_DATA_QUATS[name])
       )
@@ -1321,7 +1329,7 @@ def _union_mj_fields() -> dict[str, dict[str, MjField]]:
       name = mj_field.name
       mjw_name = (
           _DERIVED_WARP_DATA_QUATS[name]
-          if obj_name == "Data" and name in _DERIVED_WARP_DATA_QUATS
+          if obj_name == "Data" and _is_derived_from_quat(name)
           else name
       )
       if mjw_name not in mjw_annotations:

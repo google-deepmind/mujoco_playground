@@ -1678,8 +1678,9 @@ class TorchWrapperXPU(absltest.TestCase):
       torch.testing.assert_close(
           actual.cpu(), expected.to(torch.float32), atol=1e-5, rtol=1e-5
       )
-    with self.assertRaises(AttributeError):
-      dw_torch.xmat[...] = torch.eye(3, device=_DEVICE)
+    if "xmat" not in mjw.Data.__annotations__:
+      with self.assertRaises(AttributeError):
+        dw_torch.xmat[...] = torch.eye(3, device=_DEVICE)
 
     # Mutate free-joint orientation and confirm derived xmat reflects new step.
     d.qpos[3:7] = [0.5, 0.5, 0.5, 0.5]
