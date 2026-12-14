@@ -3,20 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MuJoCo Playground — Demos</title>
+    <title>MuJoCo Playground — Interactive Demos</title>
+    <meta
+      name="description"
+      content="Interactive browser demos for MuJoCo Playground: trained RL policies in mjswan and MuJoCo Studio scenes."
+    />
 
     <meta property="og:url" content="https://playground.mujoco.org/demos/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="MuJoCo Playground — Demos" />
+    <meta property="og:title" content="MuJoCo Playground — Interactive Demos" />
     <meta
       property="og:image"
-      content="https://playground.mujoco.org/demos/2026_turkey/preview.webp"
+      content="https://playground.mujoco.org/mjswan/preview.png"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="MuJoCo Playground — Demos" />
+    <meta
+      name="twitter:title"
+      content="MuJoCo Playground — Interactive Demos"
+    />
     <meta
       name="twitter:image"
-      content="https://playground.mujoco.org/demos/2026_turkey/preview.webp"
+      content="https://playground.mujoco.org/mjswan/preview.png"
     />
 
     <link
@@ -69,6 +76,15 @@
         -webkit-font-smoothing: antialiased;
       }
 
+      a {
+        color: var(--teal-dark);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
       .top-accent {
         position: fixed;
         top: 0;
@@ -100,6 +116,10 @@
         letter-spacing: -0.01em;
       }
 
+      .site-brand:hover {
+        text-decoration: none;
+      }
+
       .site-brand svg {
         width: 26px;
         height: 26px;
@@ -129,14 +149,59 @@
 
       .site-tabs a:hover {
         color: var(--ink);
+        text-decoration: none;
       }
 
-      .page-header {
-        margin-bottom: 28px;
+      .toc {
+        display: inline-block;
+        min-width: 220px;
+        margin: 0 0 36px;
+        padding: 14px 22px 14px 18px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        font-size: 15px;
+        line-height: 1.6;
       }
 
-      .page-header h1 {
+      .toc-title {
+        margin-bottom: 6px;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+      }
+
+      .toc ol {
         margin: 0;
+        padding-left: 18px;
+        color: var(--muted);
+      }
+
+      .toc li {
+        margin: 2px 0;
+      }
+
+      .toc a {
+        color: var(--teal-dark);
+        font-weight: 500;
+        text-decoration: none;
+      }
+
+      .toc a:hover {
+        text-decoration: underline;
+      }
+
+      .section-block {
+        margin-bottom: 56px;
+        scroll-margin-top: 24px;
+      }
+
+      .section-block > h2 {
+        margin: 0 0 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border);
         font-size: 34px;
         font-weight: 700;
         color: var(--ink);
@@ -144,10 +209,99 @@
         line-height: 1.2;
       }
 
-      .demo-grid {
+      .section-block > p {
+        margin: 0 0 24px;
+      }
+
+      .section-block > p.lede {
+        margin: 0 0 10px;
+        font-size: 20px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+
+      .demo-subsection {
+        margin-bottom: 44px;
+        scroll-margin-top: 24px;
+      }
+
+      .demo-subsection:last-child {
+        margin-bottom: 0;
+      }
+
+      .demo-subsection h3 {
+        margin: 0 0 6px;
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--ink);
+        letter-spacing: -0.01em;
+      }
+
+      .demo-subsection > p {
+        margin: 0 0 20px;
+      }
+
+      .mjswan-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+        gap: 24px;
+      }
+
+      .demo {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+
+      .demo iframe {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border: 0;
+        background: #0a2239;
+      }
+
+      .demo-body {
+        padding: 14px 18px 16px;
+      }
+
+      .demo-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+      }
+
+      .demo h4 {
+        margin: 0;
+        font-family: "DM Mono", monospace;
+        font-size: 16px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+
+      .demo-open {
+        flex-shrink: 0;
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .demo-body p {
+        margin: 6px 0 0;
+        font-size: 16px;
+      }
+
+      .demo-specs {
+        color: var(--muted);
+      }
+
+      .studio-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(320px, 460px));
         gap: 24px;
+        margin-top: 20px;
       }
 
       .demo-card {
@@ -168,6 +322,7 @@
         transform: translateY(-2px);
         box-shadow: 0 12px 28px rgba(20, 35, 75, 0.1);
         border-color: rgba(20, 185, 195, 0.45);
+        text-decoration: none;
       }
 
       .demo-thumb-wrap {
@@ -248,7 +403,7 @@
           flex-direction: column;
           align-items: flex-start;
         }
-        .page-header h1 {
+        .section-block > h2 {
           font-size: 28px;
         }
       }
@@ -256,7 +411,7 @@
 
     <script>
       document.addEventListener("DOMContentLoaded", () => {
-        const grid = document.querySelector(".demo-grid");
+        const grid = document.querySelector(".studio-grid");
         if (!grid) return;
         const cards = Array.from(grid.querySelectorAll(".demo-card"));
         cards.sort((a, b) =>
@@ -311,28 +466,294 @@
       </div>
     </nav>
 
-    <header class="page-header">
-      <h1>Demos</h1>
-    </header>
+    <nav class="toc" aria-label="Contents">
+      <div class="toc-title">Contents</div>
+      <ol>
+        <li><a href="#mjswan">mjswan</a></li>
+        <li><a href="#studio">MuJoCo Studio</a></li>
+      </ol>
+    </nav>
 
     <main>
-      <div class="demo-grid">
-        <a class="demo-card" href="2026_turkey/" data-date="2026-11-26">
-          <div class="demo-thumb-wrap">
-            <img
-              src="2026_turkey/preview.webp"
-              alt="Thanksgiving Turkey interactive demo"
-            />
+      <section class="section-block" id="mjswan">
+        <h2>mjswan</h2>
+        <p class="lede">Real-time interactive RL simulation in your browser.</p>
+        <p>
+          <a
+            href="https://github.com/ttktjmt/mjswan"
+            target="_blank"
+            rel="noopener noreferrer"
+            >mjswan</a
+          >
+          runs MuJoCo simulations with real-time policy control entirely in the
+          browser, built on MuJoCo WASM, ONNX Runtime and three.js. Here each of
+          MuJoCo Playground's RL environments runs a trained policy, hosted on
+          <a href="https://mjswan.com" target="_blank" rel="noopener noreferrer"
+            >mjswan Cloud</a
+          >. To train them yourself, see
+          <a
+            href="https://reaf-sim.readthedocs.io/en/latest/playground/rl_training.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            >RL Training</a
+          >
+          in the docs.
+        </p>
+
+        <div class="demo-subsection" id="manipulation">
+          <h3>Manipulation</h3>
+          <p>
+            An arm picks up a cube and lifts it to a target. Each robot has a
+            state variant, which observes the cube's position, and a vision
+            variant, which finds the cube through its wrist camera.
+          </p>
+          <div class="mjswan-grid">
+            <article class="demo">
+              <!-- No loading="lazy": on iPad a lazily loaded embed never starts its player. -->
+              <iframe
+                src="https://embed.mjswan.com/YuXtzQL"
+                title="SO101PickCube (mjswan)"
+                allow="xr-spatial-tracking"
+                allowfullscreen
+              ></iframe>
+              <div class="demo-body">
+                <div class="demo-head">
+                  <h4>SO101PickCube</h4>
+                  <a
+                    class="demo-open"
+                    href="https://mjswan.com/s/YuXtzQL"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open in mjswan &nearr;</a
+                  >
+                </div>
+                <p class="demo-specs">SO-101 · State · 50 Hz</p>
+              </div>
+            </article>
+
+            <article class="demo">
+              <iframe
+                src="https://embed.mjswan.com/3-dJZNH"
+                title="SO101PickCubeVision (mjswan)"
+                allow="xr-spatial-tracking"
+                allowfullscreen
+              ></iframe>
+              <div class="demo-body">
+                <div class="demo-head">
+                  <h4>SO101PickCubeVision</h4>
+                  <a
+                    class="demo-open"
+                    href="https://mjswan.com/s/3-dJZNH"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open in mjswan &nearr;</a
+                  >
+                </div>
+                <p class="demo-specs">
+                  SO-101 · State + wrist camera (64×64) · 10 Hz
+                </p>
+              </div>
+            </article>
+
+            <article class="demo">
+              <iframe
+                src="https://embed.mjswan.com/lDIKRyb"
+                title="TrossenPickCube (mjswan)"
+                allow="xr-spatial-tracking"
+                allowfullscreen
+              ></iframe>
+              <div class="demo-body">
+                <div class="demo-head">
+                  <h4>TrossenPickCube</h4>
+                  <a
+                    class="demo-open"
+                    href="https://mjswan.com/s/lDIKRyb"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open in mjswan &nearr;</a
+                  >
+                </div>
+                <p class="demo-specs">
+                  Trossen WXAI, right arm · State · 50 Hz
+                </p>
+              </div>
+            </article>
+
+            <article class="demo">
+              <iframe
+                src="https://embed.mjswan.com/rlpfagJ"
+                title="TrossenPickCubeVision (mjswan)"
+                allow="xr-spatial-tracking"
+                allowfullscreen
+              ></iframe>
+              <div class="demo-body">
+                <div class="demo-head">
+                  <h4>TrossenPickCubeVision</h4>
+                  <a
+                    class="demo-open"
+                    href="https://mjswan.com/s/rlpfagJ"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open in mjswan &nearr;</a
+                  >
+                </div>
+                <p class="demo-specs">
+                  Trossen WXAI, right arm · State + wrist camera (32×32) · 50 Hz
+                </p>
+              </div>
+            </article>
           </div>
-          <div class="demo-caption">
-            <span>Thanksgiving Turkey</span>
-            <span class="demo-right">
-              <time class="demo-date" datetime="2026-11-26">Nov 2026</time>
-              <span class="arrow" aria-hidden="true">&rarr;</span>
-            </span>
+        </div>
+
+        <div class="demo-subsection" id="whole-body">
+          <h3>Whole Body</h3>
+          <p>
+            The Unitree G1 tracks a reference motion clip with its whole body
+            (BeyondMimic-style).
+          </p>
+          <div class="mjswan-grid">
+            <article class="demo">
+              <iframe
+                src="https://embed.mjswan.com/LEqSOsJ"
+                title="G1WholeBodyTracking (mjswan)"
+                allow="xr-spatial-tracking"
+                allowfullscreen
+              ></iframe>
+              <div class="demo-body">
+                <div class="demo-head">
+                  <h4>G1WholeBodyTracking</h4>
+                  <a
+                    class="demo-open"
+                    href="https://mjswan.com/s/LEqSOsJ"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open in mjswan &nearr;</a
+                  >
+                </div>
+                <p>
+                  Tracks a neutral forward walk from
+                  <a
+                    href="https://ianxmason.github.io/100style/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >100STYLE</a
+                  >.
+                </p>
+                <p class="demo-specs">Unitree G1 · State · 50 Hz</p>
+              </div>
+            </article>
           </div>
-        </a>
-      </div>
+        </div>
+
+        <div class="demo-subsection" id="dm-control">
+          <h3>DM Control Suite</h3>
+          <p>
+            The cart-pole of the
+            <a
+              href="https://github.com/google-deepmind/dm_control"
+              target="_blank"
+              rel="noopener noreferrer"
+              >DeepMind Control Suite</a
+            >: a cart on a rail that keeps a hinged pole upright.
+          </p>
+          <div class="mjswan-grid">
+            <article class="demo">
+              <iframe
+                src="https://embed.mjswan.com/uL7vOT4"
+                title="CartpoleBalance (mjswan)"
+                allow="xr-spatial-tracking"
+                allowfullscreen
+              ></iframe>
+              <div class="demo-body">
+                <div class="demo-head">
+                  <h4>CartpoleBalance</h4>
+                  <a
+                    class="demo-open"
+                    href="https://mjswan.com/s/uL7vOT4"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open in mjswan &nearr;</a
+                  >
+                </div>
+                <p>Starts with the pole close to upright.</p>
+                <p class="demo-specs">State · 100 Hz</p>
+              </div>
+            </article>
+
+            <article class="demo">
+              <iframe
+                src="https://embed.mjswan.com/1LfFYbe"
+                title="CartpoleSwingUp (mjswan)"
+                allow="xr-spatial-tracking"
+                allowfullscreen
+              ></iframe>
+              <div class="demo-body">
+                <div class="demo-head">
+                  <h4>CartpoleSwingUp</h4>
+                  <a
+                    class="demo-open"
+                    href="https://mjswan.com/s/1LfFYbe"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open in mjswan &nearr;</a
+                  >
+                </div>
+                <p>
+                  Starts with the pole hanging down, so the policy has to swing
+                  it up first.
+                </p>
+                <p class="demo-specs">State · 100 Hz</p>
+              </div>
+            </article>
+
+            <article class="demo">
+              <iframe
+                src="https://embed.mjswan.com/kiCPtat"
+                title="CartpoleBalanceVision (mjswan)"
+                allow="xr-spatial-tracking"
+                allowfullscreen
+              ></iframe>
+              <div class="demo-body">
+                <div class="demo-head">
+                  <h4>CartpoleBalanceVision</h4>
+                  <a
+                    class="demo-open"
+                    href="https://mjswan.com/s/kiCPtat"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open in mjswan &nearr;</a
+                  >
+                </div>
+                <p>Balances from pixels alone.</p>
+                <p class="demo-specs">
+                  Grayscale image from a fixed camera (64×64) · 50 Hz
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-block" id="studio">
+        <h2>MuJoCo Studio</h2>
+        <div class="studio-grid">
+          <a class="demo-card" href="2026_turkey/" data-date="2026-11-26">
+            <div class="demo-thumb-wrap">
+              <img
+                src="2026_turkey/preview.webp"
+                alt="Thanksgiving Turkey interactive demo"
+              />
+            </div>
+            <div class="demo-caption">
+              <span>Thanksgiving Turkey</span>
+              <span class="demo-right">
+                <time class="demo-date" datetime="2026-11-26">Nov 2026</time>
+                <span class="arrow" aria-hidden="true">&rarr;</span>
+              </span>
+            </div>
+          </a>
+        </div>
+      </section>
     </main>
 
     <footer>
