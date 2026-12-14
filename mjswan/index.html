@@ -172,7 +172,6 @@
 
       .page-header p {
         margin: 0;
-        max-width: 720px;
       }
 
       .page-header p.lede {
@@ -196,7 +195,6 @@
 
       section > p {
         margin: 0 0 20px;
-        max-width: 720px;
       }
 
       .demo-grid {
@@ -321,7 +319,6 @@
       <div class="site-tabs">
         <a href="../">Playground 1.0</a>
         <a href="../rss2025/">RSS 2025</a>
-        <a href="./" class="active" aria-current="page">mjswan</a>
       </div>
     </nav>
 
@@ -353,95 +350,6 @@
 
     <main>
       <section>
-        <h2>DM Control Suite</h2>
-        <p>
-          The cart-pole of the
-          <a
-            href="https://github.com/google-deepmind/dm_control"
-            target="_blank"
-            rel="noopener noreferrer"
-            >DeepMind Control Suite</a
-          >: a cart on a rail that keeps a hinged pole upright.
-        </p>
-        <div class="demo-grid">
-          <article class="demo">
-            <!-- No loading="lazy": on iPad a lazily loaded embed never starts its player. -->
-            <iframe
-              src="https://embed.mjswan.com/uL7vOT4"
-              title="CartpoleBalance (mjswan)"
-              allow="xr-spatial-tracking"
-              allowfullscreen
-            ></iframe>
-            <div class="demo-body">
-              <div class="demo-head">
-                <h3>CartpoleBalance</h3>
-                <a
-                  class="demo-open"
-                  href="https://mjswan.com/s/uL7vOT4"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Open in mjswan &nearr;</a
-                >
-              </div>
-              <p>Starts with the pole close to upright.</p>
-              <p class="demo-specs">State · 100 Hz</p>
-            </div>
-          </article>
-
-          <article class="demo">
-            <iframe
-              src="https://embed.mjswan.com/1LfFYbe"
-              title="CartpoleSwingUp (mjswan)"
-              allow="xr-spatial-tracking"
-              allowfullscreen
-            ></iframe>
-            <div class="demo-body">
-              <div class="demo-head">
-                <h3>CartpoleSwingUp</h3>
-                <a
-                  class="demo-open"
-                  href="https://mjswan.com/s/1LfFYbe"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Open in mjswan &nearr;</a
-                >
-              </div>
-              <p>
-                Starts with the pole hanging down, so the policy has to swing it
-                up first.
-              </p>
-              <p class="demo-specs">State · 100 Hz</p>
-            </div>
-          </article>
-
-          <article class="demo">
-            <iframe
-              src="https://embed.mjswan.com/kiCPtat"
-              title="CartpoleBalanceVision (mjswan)"
-              allow="xr-spatial-tracking"
-              allowfullscreen
-            ></iframe>
-            <div class="demo-body">
-              <div class="demo-head">
-                <h3>CartpoleBalanceVision</h3>
-                <a
-                  class="demo-open"
-                  href="https://mjswan.com/s/kiCPtat"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Open in mjswan &nearr;</a
-                >
-              </div>
-              <p>Balances from pixels alone.</p>
-              <p class="demo-specs">
-                Grayscale image from a fixed camera (64×64) · 50 Hz
-              </p>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <section>
         <h2>Manipulation</h2>
         <p>
           An arm picks up a cube and lifts it to a target. Each robot has a
@@ -450,6 +358,7 @@
         </p>
         <div class="demo-grid">
           <article class="demo">
+            <!-- No loading="lazy": on iPad a lazily loaded embed never starts its player. -->
             <iframe
               src="https://embed.mjswan.com/YuXtzQL"
               title="SO101PickCube (mjswan)"
@@ -580,6 +489,94 @@
                 >.
               </p>
               <p class="demo-specs">Unitree G1 · State · 50 Hz</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <h2>DM Control Suite</h2>
+        <p>
+          The cart-pole of the
+          <a
+            href="https://github.com/google-deepmind/dm_control"
+            target="_blank"
+            rel="noopener noreferrer"
+            >DeepMind Control Suite</a
+          >: a cart on a rail that keeps a hinged pole upright.
+        </p>
+        <div class="demo-grid">
+          <article class="demo">
+            <iframe
+              src="https://embed.mjswan.com/uL7vOT4"
+              title="CartpoleBalance (mjswan)"
+              allow="xr-spatial-tracking"
+              allowfullscreen
+            ></iframe>
+            <div class="demo-body">
+              <div class="demo-head">
+                <h3>CartpoleBalance</h3>
+                <a
+                  class="demo-open"
+                  href="https://mjswan.com/s/uL7vOT4"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Open in mjswan &nearr;</a
+                >
+              </div>
+              <p>Starts with the pole close to upright.</p>
+              <p class="demo-specs">State · 100 Hz</p>
+            </div>
+          </article>
+
+          <article class="demo">
+            <iframe
+              src="https://embed.mjswan.com/1LfFYbe"
+              title="CartpoleSwingUp (mjswan)"
+              allow="xr-spatial-tracking"
+              allowfullscreen
+            ></iframe>
+            <div class="demo-body">
+              <div class="demo-head">
+                <h3>CartpoleSwingUp</h3>
+                <a
+                  class="demo-open"
+                  href="https://mjswan.com/s/1LfFYbe"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Open in mjswan &nearr;</a
+                >
+              </div>
+              <p>
+                Starts with the pole hanging down, so the policy has to swing it
+                up first.
+              </p>
+              <p class="demo-specs">State · 100 Hz</p>
+            </div>
+          </article>
+
+          <article class="demo">
+            <iframe
+              src="https://embed.mjswan.com/kiCPtat"
+              title="CartpoleBalanceVision (mjswan)"
+              allow="xr-spatial-tracking"
+              allowfullscreen
+            ></iframe>
+            <div class="demo-body">
+              <div class="demo-head">
+                <h3>CartpoleBalanceVision</h3>
+                <a
+                  class="demo-open"
+                  href="https://mjswan.com/s/kiCPtat"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Open in mjswan &nearr;</a
+                >
+              </div>
+              <p>Balances from pixels alone.</p>
+              <p class="demo-specs">
+                Grayscale image from a fixed camera (64×64) · 50 Hz
+              </p>
             </div>
           </article>
         </div>
