@@ -84,6 +84,22 @@ uv run --extra so101 --with executorch==1.6.0 playground deploy so101_pick_cube 
     --checkpoint=/tmp/rslrl_logs/so101_pick_cube_vision/policy.pte
 ```
 
+With `backend="tensorrt"`, the program runs in [TensorRT](https://developer.nvidia.com/tensorrt) on an NVIDIA GPU. [leggedrobotics/rsl_rl#275](https://github.com/leggedrobotics/rsl_rl/pull/275) added that backend, so install RSL-RL at its merge commit. TensorRT needs the GPU, and the torch that `--with` installs is a CUDA 13 build, so this path does not work on a `cu12` machine either. Torch-TensorRT 2.15 also needs Python 3.14 or older. TensorRT engines load only on the same kind of GPU with the same TensorRT and Torch-TensorRT versions, so export on the machine that runs the policy. For both steps, use `--with "torch_tensorrt[executorch]==2.15.0"` instead of `--with executorch==1.6.0`. It installs ExecuTorch together with the TensorRT backend, which `run.py` loads on its own:
+
+```bash
+uv run --extra rl --with "torch_tensorrt[executorch]==2.15.0" --with "rsl-rl-lib @ git+https://github.com/leggedrobotics/rsl_rl.git@88c61aa654257d29b5553fe11dc2ad53b2f69c9e" python -c '
+from mujoco_playground.tasks.manipulation.pick_cube.so101.deploy import env, run
+runner = run.load_runner(env.create_sim_env(), "/tmp/rslrl_logs/so101_pick_cube_vision")
+runner.export_policy_to_executorch("/tmp/rslrl_logs/so101_pick_cube_vision", backend="tensorrt")'
+```
+
+```bash
+uv run --extra so101 --with "torch_tensorrt[executorch]==2.15.0" playground deploy so101_pick_cube \
+    --mode=sim \
+    --impl=cpp \
+    --checkpoint=/tmp/rslrl_logs/so101_pick_cube_vision/policy.pte
+```
+
 ---
 
 ## 3. Deploy on Real Hardware (`--mode=real`)

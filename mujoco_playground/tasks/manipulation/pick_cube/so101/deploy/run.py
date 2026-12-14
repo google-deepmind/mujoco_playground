@@ -26,6 +26,10 @@
     uv run --extra so101 --with executorch==1.6.0 \
         playground deploy so101_pick_cube \
         --mode=sim --impl=cpp --checkpoint=/path/to/policy.pte
+
+  With a policy exported to ExecuTorch with RSL-RL's TensorRT backend, use
+  `--with "torch_tensorrt[executorch]==2.15.0"` instead of
+  `--with executorch==1.6.0`.
 """
 
 from collections.abc import Callable
@@ -193,7 +197,8 @@ def create_env(
 
 _MISSING_EXECUTORCH = (
     "Could not import executorch, which a .pte policy needs. Add `--with"
-    " executorch==1.6.0` to `uv run`."
+    " executorch==1.6.0` to `uv run`, or `--with"
+    ' "torch_tensorrt[executorch]==2.15.0"` for a TensorRT program.'
 )
 
 
@@ -264,6 +269,30 @@ def load_executorch_program(program_path: epath.Path | str) -> Any:
     from executorch.runtime import Runtime  # pyrefly: ignore[missing-import]  # pylint: disable=g-import-not-at-top
   except ImportError as exc:
     raise ImportError(_MISSING_EXECUTORCH) from exc
+  # Importing it adds the TensorRT backend to the runtime, which programs
+  # exported with RSL-RL's backend="tensorrt" need. Other programs load without
+  # it, so a failed import only shows up if this program fails to load.
+  try:
+    import torch_tensorrt_executorch_runtime  # pyrefly: ignore[missing-import]  # pylint: disable=g-import-not-at-top,unused-import
+
+    tensorrt_hint = (
+        "If it is a TensorRT export, it loads only on the same kind of GPU"
+        " with the same TensorRT and Torch-TensorRT versions that exported it."
+    )
+  except ImportError as exc:
+    if (
+        isinstance(exc, ModuleNotFoundError)
+        and exc.name == "torch_tensorrt_executorch_runtime"
+    ):
+      tensorrt_hint = (
+          "If it is a TensorRT export, use `--with"
+          ' "torch_tensorrt[executorch]==2.15.0"` instead of `--with'
+          " executorch==1.6.0`."
+      )
+    else:
+      tensorrt_hint = (
+          f"If it is a TensorRT export, its backend failed to load: {exc}"
+      )
 
   program_path = epath.Path(program_path).expanduser()
   # RSL-RL's CUDA export keeps the weights in a .ptd file next to the program.
@@ -304,6 +333,7 @@ def load_executorch_program(program_path: epath.Path | str) -> Any:
       )
       raise ValueError(
           f"Could not load {program_path}{weights}: {exc}.{hint}"
+          f" {tensorrt_hint}"
       ) from exc
   return program
 
