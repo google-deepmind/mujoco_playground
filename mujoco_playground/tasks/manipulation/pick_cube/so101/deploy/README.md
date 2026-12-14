@@ -56,6 +56,34 @@ uv run --extra so101 --extra rl playground deploy so101_pick_cube \
     --checkpoint=/tmp/rslrl_logs/so101_pick_cube_vision
 ```
 
+### Run the Policy with ExecuTorch
+
+[ExecuTorch](https://docs.pytorch.org/executorch/stable/index.html) runs a policy exported to a `.pte` file, without RSL-RL. Export the actor with the runner's `export_policy_to_executorch()`, which is on RSL-RL's `extras` branch and not on PyPI yet. Install it from GitHub at the commit that added it:
+
+```bash
+uv run --extra rl --with executorch==1.6.0 --with "rsl-rl-lib @ git+https://github.com/leggedrobotics/rsl_rl.git@1309ecfef3f199d53245b1cae2270914dab98da7" python -c '
+from mujoco_playground.tasks.manipulation.pick_cube.so101.deploy import env, run
+runner = run.load_runner(env.create_sim_env(), "/tmp/rslrl_logs/so101_pick_cube_vision")
+runner.export_policy_to_executorch("/tmp/rslrl_logs/so101_pick_cube_vision")'
+```
+
+Notes on both commands:
+
+- With `backend="cuda"`, the export also writes a `.ptd` weights file. Keep it next to the `.pte`, with the same file name and a `.ptd` ending. A CUDA program only runs on a machine like the one that exported it, so export it there, or use the default XNNPACK backend.
+- executorch 1.6.0 needs torch 2.15. `--with` adds both for that run only, without changing `.venv`.
+- On a machine synced with `make sync-cu12` or `make sync-cpu`, add `--group cu12` or `--group cpu`, as to every `uv run`, so `.venv` keeps its own torch.
+- The torch that `--with` brings is a CUDA 13 build with Triton. On Linux without an NVIDIA GPU, add `--index https://download.pytorch.org/whl/cpu` to both commands, as `make test-executorch` does, to get the CPU builds of executorch and torch instead, without NVIDIA libraries or Triton. On a `cu12` machine (NVIDIA driver older than 580), the CUDA 13 build cannot use the GPU, so only the XNNPACK export runs.
+- Triton crashes in a process that has loaded OSMesa, so with the CUDA build on Linux without a display, run the export with `MUJOCO_GL=egl`. The deploy command does not load Triton, so either works there.
+
+Then pass the `.pte` file to `--checkpoint`:
+
+```bash
+uv run --extra so101 --with executorch==1.6.0 playground deploy so101_pick_cube \
+    --mode=sim \
+    --impl=cpp \
+    --checkpoint=/tmp/rslrl_logs/so101_pick_cube_vision/policy.pte
+```
+
 ---
 
 ## 3. Deploy on Real Hardware (`--mode=real`)
