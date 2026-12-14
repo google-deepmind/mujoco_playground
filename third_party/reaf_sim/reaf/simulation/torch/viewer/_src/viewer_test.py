@@ -15,9 +15,12 @@
 from unittest import mock
 
 from absl.testing import absltest
+from absl.testing import parameterized
 import dm_env
 from dm_env import specs
 import mujoco
+from mujoco.studio import launch_web
+from mujoco.studio import viewer_protocol
 import numpy as np
 from reaf.simulation.torch import simulator as simulator_module
 from reaf.simulation.torch import types
@@ -26,7 +29,7 @@ from reaf.simulation.torch.viewer._src import viewer
 import torch
 
 
-class ViewerTest(absltest.TestCase):
+class ViewerTest(parameterized.TestCase):
 
   def setUp(self):
     super().setUp()
@@ -39,6 +42,11 @@ class ViewerTest(absltest.TestCase):
     self.sim = simulator_module.Simulator(
         mj_spec=self.spec, nworld=1, impl=types.Impl.CPP, xpu_device='cpu'
     )
+    self.env = mock.MagicMock()
+    self.env.action_spec.return_value = {
+        'action': specs.Array(shape=(4,), dtype=np.float32)
+    }
+    self.env.reward_spec.return_value = {}
 
   def _make_backend(
       self,
@@ -47,15 +55,34 @@ class ViewerTest(absltest.TestCase):
       world_id: int = 0,
       environment: mock.MagicMock | None = None,
   ) -> sim_backend.TorchSimBackend:
-    action_spec = {'action': specs.Array(shape=(4,), dtype=np.float32)}
-    policy = viewer._ZeroActionPolicy(action_spec, xpu_device=xpu_device)
+    policy = viewer._ZeroActionPolicy(
+        self.env.action_spec(), xpu_device=xpu_device
+    )
     return sim_backend.TorchSimBackend(
-        environment=environment or mock.MagicMock(),
+        environment=environment or self.env,
         policy=policy,
         simulator=sim or self.sim,
         xpu_device=xpu_device,
         world_id=world_id,
     )
+
+  @parameterized.parameters(False, True)
+  def test_launch(self, private: bool) -> None:
+    with mock.patch.object(launch_web, 'run') as run:
+      viewer.launch(
+          self.env,
+          simulator=self.sim,
+          http_port=8090,
+          private=private,
+          hot_reload='plugins',
+      )
+
+    run.assert_called_once()
+    config = run.call_args.args[0]
+    self.assertIsInstance(config, viewer_protocol.ViewerConfig)
+    self.assertEqual(config.http_port, 8090)
+    self.assertEqual(config.private, private)
+    self.assertEqual(config.hot_reload, 'plugins')
 
   def test_zero_action_policy(self):
     action_spec = {
