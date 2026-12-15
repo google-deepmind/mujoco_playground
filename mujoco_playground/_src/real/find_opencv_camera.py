@@ -73,6 +73,11 @@ def load_camera_config(
         f"{path} is not valid JSON ({exc}). Regenerate it with:\n\n   "
         f" {scan_command}\n"
     ) from exc
+  if not isinstance(cameras, dict):
+    raise CameraResolutionError(
+        f"{path} is not a camera-name-to-id map. Regenerate it with:\n\n   "
+        f" {scan_command}\n"
+    )
 
   missing = [name for name in names if cameras.get(name) is None]
   if missing:

@@ -139,6 +139,37 @@ class PortConfigTest(absltest.TestCase):
     with self.assertRaisesRegex(find_port.PortResolutionError, "scan_ports"):
       find_port.load_port_config("so101", ["follower"], _SCAN)
 
+  def test_non_object_config_names_the_scan_command(self):
+    find_port.config_path("so101").write_text("[]")
+
+    with self.assertRaisesRegex(find_port.PortResolutionError, "scan_ports"):
+      find_port.load_port_config("so101", ["follower"], _SCAN)
+
+  def test_write_recovers_from_unreadable_config(self):
+    path = find_port.config_path("so101")
+    path.write_text("not json")
+
+    written = find_port.write_port_config("so101", {"follower": "AAA"})
+
+    self.assertEqual(written, path)
+    self.assertTrue(path.with_suffix(".corrupt.json").is_file())
+    self.assertEqual(
+        find_port.load_port_config("so101", ["follower"], _SCAN),
+        {"follower": "AAA"},
+    )
+
+  def test_write_recovers_from_non_object_config(self):
+    path = find_port.config_path("so101")
+    path.write_text("[]")
+
+    find_port.write_port_config("so101", {"follower": "AAA"})
+
+    self.assertTrue(path.with_suffix(".corrupt.json").is_file())
+    self.assertEqual(
+        find_port.load_port_config("so101", ["follower"], _SCAN),
+        {"follower": "AAA"},
+    )
+
 
 class FormatPortsTest(absltest.TestCase):
 
