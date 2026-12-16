@@ -40,6 +40,7 @@ def randomize_field(
     custom_post_processors: Union[
         None, Callable[..., None], Sequence[Callable[..., None]]
     ] = None,
+    use_default_post_processors: bool = True,
 ) -> None:
   """Randomize model fields using pattern-based binding.
 
@@ -53,7 +54,12 @@ def randomize_field(
       configurations per axis.
     env_mask: Optional boolean mask of environments to randomize.
     custom_post_processors: Optional custom post-processors to apply to the
-      field after randomization. If None, default post-processors are applied.
+      field after randomization. If None, default post-processors are applied
+      when `use_default_post_processors` is True.
+    use_default_post_processors: Whether to run default field post-processors
+      (e.g., proportional `body_inertia` scaling and preserving massless bodies
+      on `body_mass`) when `custom_post_processors` is None. Ignored when
+      `custom_post_processors` is provided.
   """
   # Parse field name to get obj_type for pattern resolution.
   prefix = field.partition("_")[0]
@@ -99,7 +105,11 @@ def randomize_field(
   # TODO: randomize option fields like gravity and wind.
   processors = custom_post_processors
   if processors is None:
-    processors = _FIELD_POST_PROCESSORS.get(field, [])
+    processors = (
+        _FIELD_POST_PROCESSORS.get(field, ())
+        if use_default_post_processors
+        else ()
+    )
 
   if not isinstance(processors, (list, tuple)):
     processors = [processors]

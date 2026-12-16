@@ -15,6 +15,7 @@
 """Tests for model_randomization utilities."""
 
 from absl.testing import absltest
+from absl.testing import parameterized
 import mujoco
 import mujoco_warp as mjw
 from reaf.simulation.torch._src.common import model_randomization
@@ -59,7 +60,7 @@ XML = """
 _DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 
 
-class RandomizeFieldTest(absltest.TestCase):
+class RandomizeFieldTest(parameterized.TestCase):
 
   def setUp(self):
     super().setUp()
@@ -242,12 +243,67 @@ class RandomizeFieldTest(absltest.TestCase):
       # aabb index 1 (half-size) should match size
       torch.testing.assert_close(new_aabb[:, geom_id, 1], s)
 
-  def test_randomize_single_body_mass_scales_inertia(self):
-    """Test that randomizing body_mass on a single body scales body_inertia."""
+  @parameterized.named_parameters(
+      dict(
+          testcase_name="omitted_uses_defaults",
+          use_default_post_processors=None,
+          use_custom=False,
+          expected_inertia_scale=2.0,
+          expected_defaults=("body_mass", "body_inertia"),
+      ),
+      dict(
+          testcase_name="default_post_processors",
+          use_default_post_processors=True,
+          use_custom=False,
+          expected_inertia_scale=2.0,
+          expected_defaults=("body_mass", "body_inertia"),
+      ),
+      dict(
+          testcase_name="disable_default_post_processors",
+          use_default_post_processors=False,
+          use_custom=False,
+          expected_inertia_scale=1.0,
+          expected_defaults=("body_mass",),
+      ),
+      dict(
+          testcase_name="custom_overrides_defaults",
+          use_default_post_processors=True,
+          use_custom=True,
+          expected_inertia_scale=1.0,
+          expected_defaults=("body_mass",),
+      ),
+      dict(
+          testcase_name="custom_with_defaults_disabled",
+          use_default_post_processors=False,
+          use_custom=True,
+          expected_inertia_scale=1.0,
+          expected_defaults=("body_mass",),
+      ),
+  )
+  def test_randomize_body_mass_post_processors(
+      self,
+      use_default_post_processors: bool | None,
+      use_custom: bool,
+      expected_inertia_scale: float,
+      expected_defaults: tuple[str, ...],
+  ):
+    """Test default and custom post-processor handling on body_mass."""
+    called = []
+
+    def custom_fn(model, spec, bound, env_mask, current, result):
+      del model, spec, bound, env_mask, current, result
+      called.append(True)
+
     box1_id = self.mj_model.body("box1").id
     orig_mass = self.model.body_mass[:, box1_id].clone()
     orig_inertia = self.model.body_inertia[:, box1_id].clone()
 
+    # Omit the flag when None to exercise the default parameter value directly.
+    kwargs = (
+        {}
+        if use_default_post_processors is None
+        else {"use_default_post_processors": use_default_post_processors}
+    )
     model_randomization.randomize_field(
         self.model,  # pyrefly: ignore[bad-argument-type]
         self.spec,
@@ -255,13 +311,20 @@ class RandomizeFieldTest(absltest.TestCase):
         field="body_mass",
         pattern="box1",
         noise=noise.Noise(dist=noise.Uniform(low=2.0, high=2.0), op="scale"),
+        custom_post_processors=custom_fn if use_custom else None,
+        **kwargs,
     )
+    self.assertEqual(
+        self.model.pending_set_const, torch_wrapper.SetConstLevel.FULL
+    )
+    self.assertCountEqual(self.model._defaults.keys(), expected_defaults)
+    self.assertLen(called, int(use_custom))
     torch.testing.assert_close(
         self.model.body_mass[:, box1_id], orig_mass * 2.0
     )
     torch.testing.assert_close(
         self.model.body_inertia[:, box1_id],
-        orig_inertia * 2.0,
+        orig_inertia * expected_inertia_scale,
         rtol=1e-5,
         atol=1e-5,
     )

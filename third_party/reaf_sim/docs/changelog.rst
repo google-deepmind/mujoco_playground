@@ -4,6 +4,8 @@ Changelog
 Upcoming Version (not yet released)
 -----------------------------------
 
+- Added ``use_default_post_processors`` option to :func:`~reaf.simulation.torch.randomize_field` to opt out of default
+  field post-processors (such as ``body_inertia`` rescaling on ``body_mass``) directly.
 - Added ``reduce`` option (and optional ``env_mask``) to :meth:`~reaf.simulation.torch.TaskLayer.get_episode_metrics`
   and :meth:`~reaf.simulation.torch.MetricProvider.get_episode_metrics` to return unreduced ``(nworld,)`` per-world
   metric tensors.
