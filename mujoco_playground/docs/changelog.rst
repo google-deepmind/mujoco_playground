@@ -5,8 +5,8 @@ MuJoCo Playground follows `MuJoCo's semantic versioning
 <https://github.com/google-deepmind/mujoco/blob/main/VERSIONING.md>`_
 (`SUPERMAJOR.MAJOR.MINOR_OR_PATCH`).
 
-Upcoming Version (not yet released)
------------------------------------
+Version 1.1.1 (December 16, 2026)
+---------------------------------
 
 - Added ``mujoco_playground.tasks.evaluation`` scene helpers and resetters (``scene_utils``, ``KeyframeResetter``, ``HomeResetter``).
 - Added ``mujoco_playground._src.evaluation.composition`` contract for composing scenes, embodiments, and tasks.

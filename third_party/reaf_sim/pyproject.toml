@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reaf-sim"
-version = "1.1.0"
+version = "1.1.1"
 description = "Robotics Environment Authoring Framework - Simulation Modules."
 requires-python = ">=3.12,<3.16"
 readme = "README.md"
@@ -27,8 +27,8 @@ dependencies = [
     "dm-env>=2.0",
     "gdm_robotics>=1.1.0",
     "immutabledict",
-    "mujoco[sysid]>=4.0.0",
-    "mujoco_warp>=4.0.0",
+    "mujoco[sysid]>=4.2.0",
+    "mujoco_warp>=4.2.0",
     "numpy",
     "optree",
     "reaf>=2.0.0",

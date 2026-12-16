@@ -1,8 +1,8 @@
 Changelog
 =========
 
-Upcoming Version (not yet released)
------------------------------------
+Version 1.1.1 (December 16, 2026)
+---------------------------------
 
 - Added ``use_default_post_processors`` option to :func:`~reaf.simulation.torch.randomize_field` to opt out of default
   field post-processors (such as ``body_inertia`` rescaling on ``body_mass``) directly.

@@ -1,6 +1,6 @@
 [project]
 name = "playground"
-version = "1.1.0"
+version = "1.1.1"
 description = "Playground of robotics real and sim tasks."
 requires-python = ">=3.12,<3.16"
 readme = "README.md"
@@ -20,12 +20,12 @@ classifiers = [
 
 dependencies = [
     "reaf>=2.0.0",
-    "reaf-sim>=1.1.0",
-    "mujoco_warp>=4.0.0",
+    "reaf-sim>=1.1.1",
+    "mujoco_warp>=4.2.0",
     "gdm_robotics>=1.1.0",
     "absl-py",
     "torch>=2.7.0,<2.16",
-    "mujoco[sysid]>=4.0.0",
+    "mujoco[sysid]>=4.2.0",
     "warp-lang>=1.20.0,<1.20.1",
 ]
 
