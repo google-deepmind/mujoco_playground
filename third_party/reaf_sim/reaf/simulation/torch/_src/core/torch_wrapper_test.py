@@ -1764,6 +1764,9 @@ class TorchWrapperSetConstFieldsTest(absltest.TestCase):
 
       discovered = set()
       for f in dataclasses.fields(type(mjw_model)):
+        ann = mjw.Model.__annotations__.get(f.name)
+        if not (isinstance(ann, wp.array) and ann.shape[0] in ("*", "nworld")):
+          continue
         val = getattr(mjw_model, f.name, None)
         if isinstance(val, wp.array) and any(
             val is out for out in launched_outputs

@@ -52,10 +52,13 @@ T = TypeVar("T")
 def _set_const_output_fields(group: str) -> frozenset[str]:
   """Returns batched Model output fields for a set_const group."""
   idx = mujoco.MjModel._setconst_groups.index(group)
+  # mjw.set_const does not recompute tree_sleep_policy.
+  excluded = frozenset({"tree_sleep_policy"})
   return frozenset(
       name
       for name, access in mujoco.MjModel._setconst_fields.items()
       if (access[idx] & mujoco.mjSC_OUT)
+      and name not in excluded
       and isinstance(ann := mjw.Model.__annotations__.get(name), wp.array)
       and ann.shape[0] in ("*", "nworld")
   )
