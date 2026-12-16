@@ -583,7 +583,10 @@ TASKS: dict[str, Task] = {
             ),
             objects=_STACK_CUBES,
             success=mdp.check_stacked,
-            success_params={"object_keys": [o.xpos_key for o in _STACK_CUBES]},
+            success_params={
+                "object_keys": [o.xpos_key for o in _STACK_CUBES],
+                "ordered": True,
+            },
             oracle=functools.partial(_oracle_stack, objs=_STACK_CUBES),
         ),
         Task(
