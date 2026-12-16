@@ -238,7 +238,7 @@ register_source('runfile', RunfileAsset)
 # Git repos, with local runfile fallback if available.
 
 # Pinned to a commit SHA during PyPI release cuts and reset to 'HEAD' after.
-DEFAULT_MENAGERIE_COMMIT = 'c78175e250ba36b0c131b8886bdce64eb77bb22a'
+DEFAULT_MENAGERIE_COMMIT = 'HEAD'
 
 
 class GitLoader:
