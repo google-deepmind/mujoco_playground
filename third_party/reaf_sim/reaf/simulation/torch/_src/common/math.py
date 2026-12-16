@@ -106,6 +106,48 @@ def quat_inv(q: torch.Tensor, eps: float = 1e-9) -> torch.Tensor:
   return quat_conjugate(q) / q.pow(2).sum(dim=-1, keepdim=True).clamp(min=eps)
 
 
+def quat_slerp(
+    q0: torch.Tensor,
+    q1: torch.Tensor,
+    t: torch.Tensor | float,
+) -> torch.Tensor:
+  """Spherical linear interpolation between unit [w, x, y, z] quaternions.
+
+  Uses shortest-path hemisphere alignment and a normalized linear fallback for
+  very small angles.
+
+  Args:
+    q0: (..., 4) unit start quaternion(s).
+    q1: (..., 4) unit end quaternion(s).
+    t: Interpolation weight(s) in [0, 1] (unclamped), float or tensor of shape
+      (...) broadcastable with the leading batch dimensions of `q0` and `q1` (no
+      trailing singleton dimension).
+
+  Returns:
+    (..., 4) interpolated unit quaternion(s).
+  """
+  # Flip q1 onto q0's hemisphere for shortest-path interpolation.
+  dot = torch.sum(q0 * q1, dim=-1, keepdim=True)
+  neg = dot < 0.0
+  q1 = torch.where(neg, -q1, q1)
+  # Use where instead of abs so q0' * q1 == 0 keeps the +q1 branch gradient.
+  dot_abs = torch.where(neg, -dot, dot)
+  # Use >= so float16/bfloat16 (where 1.0 - eps rounds to 1.0) mask dot == 1.
+  eps = 1e-10 if dot_abs.dtype == torch.float64 else 1e-6
+  small = dot_abs >= 1.0 - eps
+  # Substitute 0.0 on the small-angle branch to avoid acos NaN/inf grad and /0.
+  theta = torch.acos(torch.where(small, 0.0, dot_abs))
+  sin_theta = torch.sin(theta)
+  if isinstance(t, torch.Tensor):
+    t = t.unsqueeze(-1)
+  one_minus_t = 1.0 - t
+  w0 = torch.where(
+      small, one_minus_t, torch.sin(one_minus_t * theta) / sin_theta
+  )
+  w1 = torch.where(small, t, torch.sin(t * theta) / sin_theta)
+  return torch.nn.functional.normalize(w0 * q0 + w1 * q1, dim=-1)
+
+
 def axis_angle_from_quat(
     quat: torch.Tensor, eps: float = 1.0e-6
 ) -> torch.Tensor:

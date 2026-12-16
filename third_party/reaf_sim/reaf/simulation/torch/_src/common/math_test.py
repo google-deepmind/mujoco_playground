@@ -27,7 +27,7 @@ import torch
 R = scipy.spatial.transform.Rotation
 
 
-class MathTest(absltest.TestCase):
+class MathTest(parameterized.TestCase):
 
   def test_quat_mul(self):
     # Identity quaternion
@@ -587,6 +587,155 @@ class MathTest(absltest.TestCase):
     )
     self.assertTrue(torch.isfinite(pg_math.yaw_from_quat(q_degen)).all().item())
 
+  @parameterized.named_parameters(
+      ('float32', torch.float32, 1e-5, 2.5e-3, 3.2e-3),
+      ('float64', torch.float64, 1e-10, 2.5e-5, 4.0e-5),
+  )
+  def test_quat_slerp(
+      self,
+      dtype: torch.dtype,
+      atol: float,
+      small_angle: float,
+      near_angle: float,
+  ):
+    """quat_slerp matches scipy Slerp, shortest path, edges, and broadcasts."""
+    z_axis = torch.tensor([[0.0, 0.0, 1.0]], dtype=dtype)
+    q_id, q_90z, q_small, q_near = pg_math.axis_angle_to_quat(
+        z_axis.expand(4, 3),
+        torch.tensor([0.0, math.pi / 2, small_angle, near_angle], dtype=dtype),
+    )
+    # Exact 180-deg quaternion so q_id' * q_180z == 0.0 (cos(pi/2) is nonzero).
+    q_180z = torch.tensor([0.0, 0.0, 0.0, 1.0], dtype=dtype)
+    weights = torch.tensor([0.0, 0.25, 0.5, 0.75, 1.0], dtype=dtype)
+    expected = pg_math.axis_angle_to_quat(
+        z_axis.expand(5, 3), weights * (math.pi / 2)
+    )
+
+    # Known rotation (0..90 deg around Z) and shortest-path (-q1) alignment.
+    torch.testing.assert_close(
+        pg_math.quat_slerp(q_id, q_90z, weights), expected, atol=atol, rtol=0
+    )
+    torch.testing.assert_close(
+        pg_math.quat_slerp(q_id, -q_90z, weights), expected, atol=atol, rtol=0
+    )
+
+    # Identical, antipodal, exact 180-deg, and both sides of the small-angle
+    # threshold (full-quaternion compare checks shape, dtype, sign, and norm).
+    edge_expected = pg_math.axis_angle_to_quat(
+        z_axis.expand(5, 3),
+        torch.tensor(
+            [0.0, 0.0, math.pi / 4, 0.25 * small_angle, 0.25 * near_angle],
+            dtype=dtype,
+        ),
+    )
+    for q_end, q_exp in zip(
+        (q_id, -q_id, q_180z, q_small, q_near), edge_expected
+    ):
+      torch.testing.assert_close(
+          pg_math.quat_slerp(q_id, q_end, 0.25), q_exp, atol=atol, rtol=0
+      )
+
+    # Random unit quaternions vs scipy Slerp (aligned to q0's hemisphere).
+    torch.manual_seed(0)
+    q0 = torch.nn.functional.normalize(torch.randn(16, 4, dtype=dtype), dim=-1)
+    q1 = torch.nn.functional.normalize(torch.randn(16, 4, dtype=dtype), dim=-1)
+    t_rand = torch.rand(16, dtype=dtype)
+    q_refs = []
+    for i in range(16):
+      # scipy Rotation uses xyzw convention.
+      slerp = scipy.spatial.transform.Slerp(
+          [0.0, 1.0],
+          R.from_quat(torch.stack([q0[i], q1[i]])[:, [1, 2, 3, 0]].numpy()),
+      )
+      q_xyzw = slerp(float(t_rand[i])).as_quat()
+      q_refs.append([q_xyzw[3], q_xyzw[0], q_xyzw[1], q_xyzw[2]])
+    q_ref = torch.tensor(q_refs, dtype=dtype)
+    q_ref = torch.where(
+        (q0 * q_ref).sum(dim=-1, keepdim=True) < 0, -q_ref, q_ref
+    )
+    torch.testing.assert_close(
+        pg_math.quat_slerp(q0, q1, t_rand), q_ref, atol=atol, rtol=0
+    )
+
+    # Distinct leading batch dims (!= 4) and broadcastable q0, q1, and t.
+    q0_3d = q0[:2].view(2, 1, 4)
+    q1_3d = q1[:3].view(1, 3, 4)
+    t_bcast = torch.tensor([[0.2], [0.8]], dtype=dtype)
+    expected_3d = torch.stack([
+        pg_math.quat_slerp(q0_3d[0].expand(3, 4), q1_3d[0], 0.2),
+        pg_math.quat_slerp(q0_3d[1].expand(3, 4), q1_3d[0], 0.8),
+    ])
+    torch.testing.assert_close(
+        pg_math.quat_slerp(q0_3d, q1_3d, t_bcast),
+        expected_3d,
+        atol=atol,
+        rtol=0,
+    )
+    torch.testing.assert_close(
+        pg_math.quat_slerp(q_id, q_90z, torch.tensor(0.5, dtype=dtype)),
+        expected[2],
+        atol=atol,
+        rtol=0,
+    )
+
+    # Finite gradients on identical, antipodal, norm>1, 180-deg, and general.
+    q0_g = torch.stack([q_id, q_id, q_id, q_id, q_id]).requires_grad_(True)
+    q1_g = torch.stack(
+        [q_id, -q_id, q_id * 1.0001, q_180z, q_90z]
+    ).requires_grad_(True)
+    t_g = torch.full((5,), 0.25, dtype=dtype, requires_grad=True)
+    pg_math.quat_slerp(q0_g, q1_g, t_g).sum().backward()
+    for g in (q0_g.grad, q1_g.grad, t_g.grad):
+      assert g is not None
+      self.assertTrue(torch.isfinite(g).all().item())
+
+  def test_quat_slerp_gradcheck(self):
+    """quat_slerp autograd matches finite differences across both branches."""
+    torch.manual_seed(0)
+    q0_rand = torch.nn.functional.normalize(
+        torch.randn(4, 4, dtype=torch.float64), dim=-1
+    )
+    q1_rand = torch.nn.functional.normalize(
+        torch.randn(4, 4, dtype=torch.float64), dim=-1
+    )
+    z_axis = torch.tensor([[0.0, 0.0, 1.0]], dtype=torch.float64)
+    q_id, q_small, q_near = pg_math.axis_angle_to_quat(
+        z_axis.expand(3, 3),
+        torch.tensor([0.0, 1e-5, 4e-5], dtype=torch.float64),
+    )
+    # Cover general (both dot signs), identical, antipodal, norm>1, and both
+    # sides of the float64 small-angle threshold.
+    q0 = torch.cat([q0_rand, q_id.expand(5, 4)]).requires_grad_(True)
+    q1 = torch.cat([
+        q1_rand,
+        torch.stack([q_id, -q_id, q_id * 1.0001, q_small, q_near]),
+    ]).requires_grad_(True)
+    t = torch.cat([
+        torch.rand(4, dtype=torch.float64),
+        torch.full((5,), 0.25, dtype=torch.float64),
+    ]).requires_grad_(True)
+    self.assertTrue(
+        torch.autograd.gradcheck(
+            pg_math.quat_slerp, (q0, q1, t), eps=1e-6, atol=1e-4, rtol=1e-3
+        )
+    )
+
+    # Exact q0' * q1 == 0 matches the right-hand derivative of the +q1 branch.
+    grads = []
+    for d in (0.0, 1e-12):
+      a = q_id.clone().requires_grad_(True)
+      b = torch.tensor(
+          [d, 0.0, 0.0, math.sqrt(1.0 - d * d)],
+          dtype=torch.float64,
+          requires_grad=True,
+      )
+      w = torch.tensor(0.25, dtype=torch.float64, requires_grad=True)
+      pg_math.quat_slerp(a, b, w).sum().backward()
+      grads.append((a.grad, b.grad, w.grad))
+    for g_zero, g_pos in zip(*grads):
+      assert g_zero is not None and g_pos is not None
+      torch.testing.assert_close(g_zero, g_pos, atol=1e-10, rtol=0)
+
   def test_quat_from_euler_xyz_scipy(self):
     """quat_from_euler_xyz matches scipy extrinsic 'xyz' Euler angles."""
     roll, pitch, yaw = torch.randn(3, 10, dtype=torch.float64)
@@ -803,6 +952,10 @@ _CASES: dict[
     ),
     'quat_conjugate': lambda: (pg_math.quat_conjugate, (_rand_quat(_N),)),
     'quat_inv': lambda: (pg_math.quat_inv, (_rand_quat(_N),)),
+    'quat_slerp': lambda: (
+        pg_math.quat_slerp,
+        (_rand_quat(_N), _rand_quat(_N), torch.rand(_N, device='cuda')),
+    ),
     'axis_angle_from_quat': lambda: (
         pg_math.axis_angle_from_quat,
         (_rand_quat(_N),),
