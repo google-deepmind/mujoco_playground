@@ -14,6 +14,8 @@
 
 """Tests for model_randomization utilities."""
 
+import functools
+
 from absl.testing import absltest
 from absl.testing import parameterized
 import mujoco
@@ -298,13 +300,8 @@ class RandomizeFieldTest(parameterized.TestCase):
     orig_mass = self.model.body_mass[:, box1_id].clone()
     orig_inertia = self.model.body_inertia[:, box1_id].clone()
 
-    # Omit the flag when None to exercise the default parameter value directly.
-    kwargs = (
-        {}
-        if use_default_post_processors is None
-        else {"use_default_post_processors": use_default_post_processors}
-    )
-    model_randomization.randomize_field(
+    randomize = functools.partial(
+        model_randomization.randomize_field,
         self.model,  # pyrefly: ignore[bad-argument-type]
         self.spec,
         self.device,
@@ -312,8 +309,12 @@ class RandomizeFieldTest(parameterized.TestCase):
         pattern="box1",
         noise=noise.Noise(dist=noise.Uniform(low=2.0, high=2.0), op="scale"),
         custom_post_processors=custom_fn if use_custom else None,
-        **kwargs,
     )
+    # Omit the flag when None to exercise the default parameter value directly.
+    if use_default_post_processors is None:
+      randomize()
+    else:
+      randomize(use_default_post_processors=use_default_post_processors)
     self.assertEqual(
         self.model.pending_set_const, torch_wrapper.SetConstLevel.FULL
     )
