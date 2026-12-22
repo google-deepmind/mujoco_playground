@@ -148,21 +148,3 @@ class Device(abc.ABC):
     """
     del simulator
     return {}
-
-  def get_substep_measurements(
-      self,
-      simulator: simulator_module.Simulator,
-  ) -> Mapping[str, torch.Tensor]:
-    """Deprecated: implement `on_substep()`, `on_step()`, and `get_measurements()`.
-
-    `DeviceLayer` calls overrides after every physics substep and after resets.
-
-    Args:
-      simulator: The simulator.
-
-    Returns:
-      The measurements, batched over worlds.
-    """
-    # TODO: b/570300769 - Remove once downstream devices are migrated.
-    self.on_substep(simulator)
-    return self.get_measurements(simulator)

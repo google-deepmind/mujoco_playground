@@ -69,7 +69,7 @@ class CounterPassthroughDevice(device_module.Device):
   def __init__(self, name: str = "counter_device"):
     self._name = name
     self._substep_commands_counter = 0
-    self._substep_measurements_counter = 0
+    self._on_substep_counter = 0
 
   @property
   def name(self) -> str:
@@ -89,13 +89,9 @@ class CounterPassthroughDevice(device_module.Device):
     del simulator
     self._substep_commands_counter += 1
 
-  def get_substep_measurements(
-      self,
-      simulator: simulator_module.Simulator,
-  ) -> Mapping[str, torch.Tensor]:
+  def on_substep(self, simulator: simulator_module.Simulator) -> None:
     del simulator
-    self._substep_measurements_counter += 1
-    return {}
+    self._on_substep_counter += 1
 
   def reset(
       self,
@@ -104,13 +100,13 @@ class CounterPassthroughDevice(device_module.Device):
   ) -> None:
     del simulator, env_mask
     self._substep_commands_counter = 0
-    self._substep_measurements_counter = 0
+    self._on_substep_counter = 0
 
   def get_substep_commands_counter(self) -> int:
     return int(self._substep_commands_counter)
 
-  def get_substep_measurements_counter(self) -> int:
-    return int(self._substep_measurements_counter)
+  def get_on_substep_counter(self) -> int:
+    return int(self._on_substep_counter)
 
 
 class CounterPassthroughSubstepMeasurementsProcessor(
@@ -120,7 +116,7 @@ class CounterPassthroughSubstepMeasurementsProcessor(
 
   def __init__(self, name: str = "counter_substep_measurements_processor"):
     self._name = name
-    self._counter = torch.tensor(0, dtype=torch.int32)
+    self._on_substep_counter = torch.tensor(0, dtype=torch.int32)
 
   @property
   def name(self) -> str:
@@ -132,19 +128,19 @@ class CounterPassthroughSubstepMeasurementsProcessor(
   def produced_substep_measurements_spec(self) -> Mapping[str, specs.Array]:
     return {}
 
-  def process_substep_measurements(
+  def on_substep(
       self,
       simulator: simulator_module.Simulator,
-      substep_measurements: MutableMapping[str, torch.Tensor],
+      substep_measurements: Mapping[str, torch.Tensor],
   ) -> None:
     del simulator, substep_measurements
-    self._counter += 1
+    self._on_substep_counter += 1
 
   def reset(self, env_mask: Any = None) -> None:
-    self._counter = torch.zeros_like(self._counter)
+    self._on_substep_counter = torch.zeros_like(self._on_substep_counter)
 
-  def get_process_substep_counter(self) -> int:
-    return int(self._counter)
+  def get_on_substep_counter(self) -> int:
+    return int(self._on_substep_counter)
 
 
 class CounterPassthroughSubstepCommandsProcessor(
@@ -307,7 +303,7 @@ class DeviceLayerTest(parameterized.TestCase):
     mock_m_proc1.produced_substep_measurements_spec.return_value = {
         "meas_mp1": spec_d
     }
-    mock_m_proc1.process_substep_measurements.return_value = {
+    mock_m_proc1.process_measurements.return_value = {
         "meas_mp1": np.zeros_like(spec_d)
     }
 
@@ -322,7 +318,7 @@ class DeviceLayerTest(parameterized.TestCase):
     mock_m_proc2.produced_substep_measurements_spec.return_value = {
         "meas_mp2": spec_e
     }
-    mock_m_proc2.process_substep_measurements.return_value = {
+    mock_m_proc2.process_measurements.return_value = {
         "meas_mp2": np.zeros_like(spec_e)
     }
 
@@ -438,7 +434,7 @@ class DeviceLayerTest(parameterized.TestCase):
         "e1_meas": spec_m1,
         "shared_meas": spec_m_shared,
     }
-    mock_device1.get_substep_measurements.return_value = {
+    mock_device1.get_measurements.return_value = {
         "e1_meas": val_m1,
         "shared_meas": val_m_shared,
     }
@@ -447,7 +443,7 @@ class DeviceLayerTest(parameterized.TestCase):
     mock_device2.name = "device2_meas_test"
     mock_device2.substep_commands_spec.return_value = {}
     mock_device2.substep_measurements_spec.return_value = {"e2_meas": spec_m2}
-    mock_device2.get_substep_measurements.return_value = {"e2_meas": val_m2}
+    mock_device2.get_measurements.return_value = {"e2_meas": val_m2}
 
     mock_device3_passthrough = mock.create_autospec(
         device_module.Device, instance=True
@@ -457,7 +453,7 @@ class DeviceLayerTest(parameterized.TestCase):
     mock_device3_passthrough.substep_measurements_spec.return_value = {
         "e3_passthrough": spec_m3_passthrough
     }
-    mock_device3_passthrough.get_substep_measurements.return_value = {
+    mock_device3_passthrough.get_measurements.return_value = {
         "e3_passthrough": val_m3_passthrough
     }
 
@@ -478,7 +474,7 @@ class DeviceLayerTest(parameterized.TestCase):
       meas.pop("e1_meas")
       meas["proc1_output"] = val_p1_out
 
-    mock_proc1.process_substep_measurements.side_effect = proc1_side_effect
+    mock_proc1.process_measurements.side_effect = proc1_side_effect
     expected_consumed_meas_proc1 = {"e1_meas": val_m1}
 
     mock_proc2 = mock.create_autospec(
@@ -498,7 +494,7 @@ class DeviceLayerTest(parameterized.TestCase):
       meas.pop("shared_meas")
       meas["proc2_output"] = val_p2_out
 
-    mock_proc2.process_substep_measurements.side_effect = proc2_side_effect
+    mock_proc2.process_measurements.side_effect = proc2_side_effect
     expected_consumed_meas_proc2 = {"shared_meas": val_m_shared}
 
     expected_measurements = {
@@ -525,12 +521,12 @@ class DeviceLayerTest(parameterized.TestCase):
     dl.step({})
     actual_measurements = dl.get_measurements()
 
-    mock_device1.get_substep_measurements.assert_called()
-    mock_device2.get_substep_measurements.assert_called()
-    mock_device3_passthrough.get_substep_measurements.assert_called()
+    mock_device1.get_measurements.assert_called()
+    mock_device2.get_measurements.assert_called()
+    mock_device3_passthrough.get_measurements.assert_called()
 
-    # Verify calls to mock_proc1.process_substep_measurements
-    mock_proc1.process_substep_measurements.assert_called()
+    # Verify calls to mock_proc1.process_measurements
+    mock_proc1.process_measurements.assert_called()
     for key, expected_arr in expected_consumed_meas_proc1.items():
       self.assertIn(key, recorded_meas_proc1)
       actual_arr = recorded_meas_proc1[key]
@@ -538,8 +534,8 @@ class DeviceLayerTest(parameterized.TestCase):
       self.assertTrue(torch.equal(actual_arr, expected_arr))
       self.assertEqual(actual_arr.dtype, expected_arr.dtype)
 
-    # Verify calls to mock_proc2.process_substep_measurements
-    mock_proc2.process_substep_measurements.assert_called()
+    # Verify calls to mock_proc2.process_measurements
+    mock_proc2.process_measurements.assert_called()
     for key, expected_arr in expected_consumed_meas_proc2.items():
       self.assertIn(key, recorded_meas_proc2)
       actual_arr = recorded_meas_proc2[key]
@@ -734,19 +730,19 @@ class DeviceLayerTest(parameterized.TestCase):
         substep_measurements_processors=[mp],
     )
 
-    # On begin_stepping, components are reset and initial measurements taken.
+    # On begin_stepping, no substeps have run yet.
     dl.begin_stepping()
     self.assertEqual(cp.get_process_substep_counter(), 0)
     self.assertEqual(dev.get_substep_commands_counter(), 0)
-    self.assertEqual(dev.get_substep_measurements_counter(), 1)
-    self.assertEqual(mp.get_process_substep_counter(), 1)
+    self.assertEqual(dev.get_on_substep_counter(), 0)
+    self.assertEqual(mp.get_on_substep_counter(), 0)
 
     # On forward, nothing should increase.
     dl.sim.forward()
     self.assertEqual(cp.get_process_substep_counter(), 0)
     self.assertEqual(dev.get_substep_commands_counter(), 0)
-    self.assertEqual(dev.get_substep_measurements_counter(), 1)
-    self.assertEqual(mp.get_process_substep_counter(), 1)
+    self.assertEqual(dev.get_on_substep_counter(), 0)
+    self.assertEqual(mp.get_on_substep_counter(), 0)
 
     # On step({}), with control_timestep 0.01 and sim timestep 0.002, 5 substeps occur.
     initial_time = dl.sim.data.time[0].clone()
@@ -758,8 +754,8 @@ class DeviceLayerTest(parameterized.TestCase):
     )
     self.assertEqual(cp.get_process_substep_counter(), 5)
     self.assertEqual(dev.get_substep_commands_counter(), 5)
-    self.assertEqual(dev.get_substep_measurements_counter(), 6)
-    self.assertEqual(mp.get_process_substep_counter(), 6)
+    self.assertEqual(dev.get_on_substep_counter(), 5)
+    self.assertEqual(mp.get_on_substep_counter(), 5)
 
     # On reset, simulation time resets to zero.
     dl.reset()
@@ -835,12 +831,16 @@ class DeviceLayerTest(parameterized.TestCase):
         del simulator, consumed_substep_commands
         trace.append("dev.set_substep_commands")
 
-      def get_substep_measurements(
+      def on_substep(self, simulator: simulator_module.Simulator) -> None:
+        del simulator
+        trace.append("dev.on_substep")
+
+      def get_measurements(
           self,
           simulator: simulator_module.Simulator,
       ) -> Mapping[str, torch.Tensor]:
         del simulator
-        trace.append("dev.get_substep_measurements")
+        trace.append("dev.get_measurements")
         return {
             "dev_sub_meas": torch.zeros(
                 (1,), dtype=torch.float32, device=xpu_device
@@ -896,17 +896,23 @@ class DeviceLayerTest(parameterized.TestCase):
       def produced_substep_measurements_spec(self) -> Mapping[str, specs.Array]:
         return {"proc_meas": specs.Array(shape=(1,), dtype=np.float32)}
 
-      def process_substep_measurements(
+      def on_substep(
           self,
           simulator: simulator_module.Simulator,
-          substep_measurements: MutableMapping[str, torch.Tensor],
+          substep_measurements: Mapping[str, torch.Tensor],
+      ) -> None:
+        del simulator, substep_measurements
+        trace.append("mp.on_substep")
+
+      def process_measurements(
+          self,
+          simulator: simulator_module.Simulator,
+          measurements: MutableMapping[str, torch.Tensor],
       ) -> None:
         del simulator
-        trace.append("mp.process_substep_measurements")
-        if "dev_sub_meas" in substep_measurements:
-          substep_measurements["proc_meas"] = substep_measurements.pop(
-              "dev_sub_meas"
-          )
+        trace.append("mp.process_measurements")
+        if "dev_sub_meas" in measurements:
+          measurements["proc_meas"] = measurements.pop("dev_sub_meas")
 
       def reset(self, env_mask: Any = None) -> None:
         trace.append("mp.reset")
@@ -936,8 +942,8 @@ class DeviceLayerTest(parameterized.TestCase):
     trace.clear()
     dl.begin_stepping()
     expected_begin_trace = [
-        "dev.get_substep_measurements",
-        "mp.process_substep_measurements",
+        "dev.get_measurements",
+        "mp.process_measurements",
     ]
     self.assertEqual(trace, expected_begin_trace)
 
@@ -947,23 +953,15 @@ class DeviceLayerTest(parameterized.TestCase):
         "raw_cmd": torch.tensor([1.0], device=xpu_device),
     }
     dl.step(cmd_dict)
-    expected_step_trace = [
-        # Substep 0
+    substep_trace = [
         "cp.process_substep_commands",
         "dev.set_substep_commands",
-        "dev.get_substep_measurements",
-        "mp.process_substep_measurements",
-        # Substep 1
-        "cp.process_substep_commands",
-        "dev.set_substep_commands",
-        "dev.get_substep_measurements",
-        "mp.process_substep_measurements",
-        # Substep 2
-        "cp.process_substep_commands",
-        "dev.set_substep_commands",
-        "dev.get_substep_measurements",
-        "mp.process_substep_measurements",
+        "dev.on_substep",
+        "dev.get_measurements",
+        "mp.on_substep",
+        "mp.process_measurements",
     ]
+    expected_step_trace = substep_trace * 3
     self.assertEqual(trace, expected_step_trace)
 
     # --- Phase 3: reset ---
@@ -1012,7 +1010,7 @@ class DeviceLayerTest(parameterized.TestCase):
           ctrl_val = consumed_substep_commands["arm_ctrl"]
           simulator.data.ctrl[:, :2] = ctrl_val
 
-      def get_substep_measurements(
+      def get_measurements(
           self,
           simulator: simulator_module.Simulator,
       ) -> Mapping[str, torch.Tensor]:
@@ -1059,15 +1057,15 @@ class DeviceLayerTest(parameterized.TestCase):
       def produced_substep_measurements_spec(self) -> Mapping[str, specs.Array]:
         return {"deg_qpos": specs.Array(shape=(2,), dtype=np.float32)}
 
-      def process_substep_measurements(
+      def process_measurements(
           self,
           simulator: simulator_module.Simulator,
-          substep_measurements: MutableMapping[str, torch.Tensor],
+          measurements: MutableMapping[str, torch.Tensor],
       ) -> None:
         del simulator
-        if "raw_qpos" in substep_measurements:
-          raw = substep_measurements.pop("raw_qpos")
-          substep_measurements["deg_qpos"] = raw * 57.2957795
+        if "raw_qpos" in measurements:
+          raw = measurements.pop("raw_qpos")
+          measurements["deg_qpos"] = raw * 57.2957795
 
       def reset(self, env_mask: Any = None) -> None:
         pass
@@ -1372,48 +1370,6 @@ class DeviceLayerTest(parameterized.TestCase):
     torch.testing.assert_close(
         meas["z"], torch.full((nworld, 1), 2.0, device=xpu_device)
     )
-
-  def test_raises_for_deprecated_and_new_methods(self, impl, xpu_device):
-    class HalfMigratedDevice(CounterPassthroughDevice):
-      """Adds a new hook to a device overriding `get_substep_measurements`."""
-
-      def on_substep(self, simulator: simulator_module.Simulator) -> None:
-        del simulator
-
-    class HalfMigratedProcessor(CounterPassthroughSubstepMeasurementsProcessor):
-      """Adds a new method to a processor overriding the deprecated one."""
-
-      def process_measurements(
-          self,
-          simulator: simulator_module.Simulator,
-          measurements: MutableMapping[str, torch.Tensor],
-      ) -> None:
-        del simulator, measurements
-
-    with self.assertRaisesRegex(
-        TypeError,
-        "HalfMigratedDevice.*`get_substep_measurements\\(\\)`"
-        ".*`on_substep\\(\\)`",
-    ):
-      _make_device_layer(impl, xpu_device, devices=[HalfMigratedDevice()])
-    with self.assertRaisesRegex(
-        TypeError,
-        "HalfMigratedProcessor.*`process_substep_measurements\\(\\)`"
-        ".*`process_measurements\\(\\)`",
-    ):
-      _make_device_layer(impl, xpu_device, processors=[HalfMigratedProcessor()])
-
-  def test_warns_for_legacy_processors(self, impl, xpu_device):
-    with self.assertWarnsRegex(
-        DeprecationWarning,
-        "CounterPassthroughSubstepMeasurementsProcessor.*"
-        "process_substep_measurements",
-    ):
-      _make_device_layer(
-          impl,
-          xpu_device,
-          processors=[CounterPassthroughSubstepMeasurementsProcessor()],
-      )
 
   def test_partial_reset_takes_unbatched_measurements_as_is(
       self, impl, xpu_device

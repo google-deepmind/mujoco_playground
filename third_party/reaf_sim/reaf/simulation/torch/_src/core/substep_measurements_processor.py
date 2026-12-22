@@ -109,23 +109,3 @@ class SubstepMeasurementsProcessor(abc.ABC):
         device state); they may write into tensors they own (e.g. `out=`).
     """
     del simulator, measurements
-
-  def process_substep_measurements(
-      self,
-      simulator: simulator_module.Simulator,
-      substep_measurements: MutableMapping[str, torch.Tensor],
-  ) -> None:
-    """Processes substep measurements by modifying the dictionary in place.
-
-    Deprecated: implement `on_substep()` and `process_measurements()` instead.
-    `DeviceLayer` calls overrides after every physics substep and after resets,
-    and emits a `DeprecationWarning` for them.
-
-    Args:
-      simulator: the simulator bound to the DeviceLayer.
-      substep_measurements: mutable dictionary of substep measurements.
-        Processors can insert, update, or remove measurement keys in place.
-    """
-    # TODO: b/570300769 - Remove once downstream processors are migrated.
-    self.on_substep(simulator, substep_measurements)
-    self.process_measurements(simulator, substep_measurements)

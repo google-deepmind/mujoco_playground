@@ -1,6 +1,15 @@
 Changelog
 =========
 
+Upcoming Version (not yet released)
+-----------------------------------
+
+.. admonition:: Breaking changes
+   :class: attention
+
+   - Removed deprecated ``get_substep_measurements`` and ``process_substep_measurements`` from
+     :class:`~reaf.simulation.torch.Device` and :class:`~reaf.simulation.torch.SubstepMeasurementsProcessor`.
+
 Version 1.1.1 (December 16, 2026)
 ---------------------------------
 

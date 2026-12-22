@@ -21,7 +21,6 @@ import itertools
 import math
 from typing import Any
 from typing import Optional
-import warnings
 
 from dm_env import specs
 from gdm_robotics.interfaces import types as gdmr_types
@@ -32,18 +31,6 @@ from reaf.simulation.torch._src.core import simulator as simulator_module
 from reaf.simulation.torch._src.core import substep_commands_processor as substeps_cmd_module
 from reaf.simulation.torch._src.core import substep_measurements_processor as substep_meas_module
 import torch
-
-_DEVICE_MEASUREMENT_METHODS = (
-    "on_substep",
-    "on_step",
-    "on_begin_stepping",
-    "get_measurements",
-)
-_PROCESSOR_MEASUREMENT_METHODS = (
-    "on_substep",
-    "on_begin_stepping",
-    "process_measurements",
-)
 
 
 class DeviceLayer:
@@ -125,41 +112,6 @@ class DeviceLayer:
 
     # Build specs by aggregating from devices and processors.
     self._build_specs()
-    self._check_legacy_components()
-
-  def _check_legacy_components(self) -> None:
-    """Identifies legacy devices and processors that use deprecated methods."""
-    # TODO: b/570300769 - Warn about legacy devices once the built-in devices
-    # are migrated, and remove the legacy paths once downstream callers are
-    # migrated.
-    self._legacy_device_ids = {
-        id(dev)
-        for dev in self._devices
-        if _is_legacy(
-            dev,
-            device_module.Device,
-            "get_substep_measurements",
-            _DEVICE_MEASUREMENT_METHODS,
-        )
-    }
-    self._legacy_processor_ids = set()
-    base = substep_meas_module.SubstepMeasurementsProcessor
-    for processor in self._substep_measurements_processors:
-      if _is_legacy(
-          processor,
-          base,
-          "process_substep_measurements",
-          _PROCESSOR_MEASUREMENT_METHODS,
-      ):
-        self._legacy_processor_ids.add(id(processor))
-      if _overrides(processor, base, "process_substep_measurements"):
-        warnings.warn(
-            f"{type(processor).__name__} overrides the deprecated"
-            " `SubstepMeasurementsProcessor.process_substep_measurements()`."
-            " Implement `on_substep()` and `process_measurements()` instead.",
-            DeprecationWarning,
-            stacklevel=3,
-        )
 
   def _build_specs(self) -> None:
     # Build measurements spec
@@ -275,19 +227,13 @@ class DeviceLayer:
     """Records the reset state, then reads, updating only `env_mask` rows."""
     measurements: dict[str, torch.Tensor] = {}
     for dev in self._devices:
-      if id(dev) in self._legacy_device_ids:
-        measurements.update(dev.get_substep_measurements(self.sim))
-      else:
-        dev.on_begin_stepping(self.sim, env_mask)
-        measurements.update(dev.get_measurements(self.sim))
+      dev.on_begin_stepping(self.sim, env_mask)
+      measurements.update(dev.get_measurements(self.sim))
     self._snapshot_privileged(measurements)
 
     for processor in self._substep_measurements_processors:
-      if id(processor) in self._legacy_processor_ids:
-        processor.process_substep_measurements(self.sim, measurements)
-      else:
-        processor.on_begin_stepping(self.sim, measurements, env_mask)
-        processor.process_measurements(self.sim, measurements)
+      processor.on_begin_stepping(self.sim, measurements, env_mask)
+      processor.process_measurements(self.sim, measurements)
 
     self._latest_measurements = measurements
     self._commit_output_buffers(measurements, env_mask=env_mask)
@@ -324,17 +270,11 @@ class DeviceLayer:
     """Reads all devices and processes their measurements, without hooks."""
     measurements: dict[str, torch.Tensor] = {}
     for dev in self._devices:
-      if id(dev) in self._legacy_device_ids:
-        measurements.update(dev.get_substep_measurements(self.sim))
-      else:
-        measurements.update(dev.get_measurements(self.sim))
+      measurements.update(dev.get_measurements(self.sim))
     self._snapshot_privileged(measurements)
 
     for processor in self._substep_measurements_processors:
-      if id(processor) in self._legacy_processor_ids:
-        processor.process_substep_measurements(self.sim, measurements)
-      else:
-        processor.process_measurements(self.sim, measurements)
+      processor.process_measurements(self.sim, measurements)
 
     self._latest_measurements = measurements
     self._commit_output_buffers(measurements, env_mask=None)
@@ -406,21 +346,15 @@ class DeviceLayer:
     measurements = self._latest_measurements
     measurements.clear()
     for dev in self._devices:
-      if id(dev) in self._legacy_device_ids:
-        measurements.update(dev.get_substep_measurements(self.sim))
-      else:
-        dev.on_substep(self.sim)
-        if is_last_substep:
-          dev.on_step(self.sim)
-        measurements.update(dev.get_measurements(self.sim))
+      dev.on_substep(self.sim)
+      if is_last_substep:
+        dev.on_step(self.sim)
+      measurements.update(dev.get_measurements(self.sim))
     self._snapshot_privileged(measurements)
 
     for processor in self._substep_measurements_processors:
-      if id(processor) in self._legacy_processor_ids:
-        processor.process_substep_measurements(self.sim, measurements)
-      else:
-        processor.on_substep(self.sim, measurements)
-        processor.process_measurements(self.sim, measurements)
+      processor.on_substep(self.sim, measurements)
+      processor.process_measurements(self.sim, measurements)
 
   def _snapshot_privileged(self, measurements: dict[str, torch.Tensor]) -> None:
     """Preserves raw pre-processor readings under `privileged/<key>`."""
@@ -456,46 +390,3 @@ class DeviceLayer:
             self._nworld, *([1] * (val.ndim - 1))
         )
         torch.where(mask, val, buf, out=buf)
-
-
-def _is_legacy(
-    obj: object,
-    base: type[object],
-    deprecated_method: str,
-    methods: Sequence[str],
-) -> bool:
-  """Whether `obj` overrides `deprecated_method` or none of `methods`.
-
-  Args:
-    obj: The device or processor.
-    base: Its base class.
-    deprecated_method: The deprecated method that `methods` replace.
-    methods: The methods that replace `deprecated_method`.
-
-  Returns:
-    Whether `obj` is polled through `deprecated_method`.
-
-  Raises:
-    TypeError: If `obj` overrides both `deprecated_method` and some of
-      `methods`, since `DeviceLayer` would silently skip the latter.
-  """
-  overridden = [method for method in methods if _overrides(obj, base, method)]
-  if not _overrides(obj, base, deprecated_method):
-    return not overridden
-
-  if overridden:
-    names = ", ".join(f"`{method}()`" for method in overridden)
-    raise TypeError(
-        f"{type(obj).__name__} overrides both the deprecated"
-        f" `{deprecated_method}()` and {names}, which would not be called."
-        " Implement only the new methods; if a base class overrides"
-        f" `{deprecated_method}()`, keep overriding it instead until the base"
-        " class is migrated."
-    )
-  return True
-
-
-def _overrides(obj: object, base: type[object], name: str) -> bool:
-  """Whether `type(obj)` overrides `base.name` (instance attributes don't)."""
-  base_method = getattr(base, name)
-  return getattr(type(obj), name, base_method) is not base_method

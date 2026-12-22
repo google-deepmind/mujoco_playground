@@ -159,12 +159,3 @@ Custom devices subclass :class:`~reaf.simulation.torch.Device` and implement its
 
 For full signature details of all methods, see :class:`reaf.simulation.torch.DeviceLayer` and
 :class:`reaf.simulation.torch.Device` in the :doc:`API reference <../api>`.
-
-Deprecated methods
-------------------
-
-``Device.get_substep_measurements`` and ``SubstepMeasurementsProcessor.process_substep_measurements`` are deprecated in
-favor of the hooks above. Components that override them (or that override none of the replacement methods and declare
-measurements) keep their previous per-substep and post-reset behavior; :class:`~reaf.simulation.torch.DeviceLayer` emits
-a ``DeprecationWarning`` for legacy processors, and raises a ``TypeError`` if a component overrides both a deprecated
-method and one of its replacements.
