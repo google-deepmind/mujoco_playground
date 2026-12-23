@@ -14,10 +14,13 @@
 
 """Tests flat_scene build."""
 
+import copy
+import dataclasses
 import inspect
 from unittest import mock
 
 from absl.testing import absltest
+from absl.testing import parameterized
 import mujoco
 from reaf.simulation.torch._src.builders import config as builders_config
 from reaf.simulation.torch._src.builders.flat_scene import build
@@ -617,7 +620,83 @@ class MakeDeploymentConfigTest(absltest.TestCase):
     )
 
 
-class ConfigTest(absltest.TestCase):
+class ConfigTest(parameterized.TestCase):
+
+  @parameterized.named_parameters(
+      dict(
+          testcase_name="term",
+          obj=config.Term(lambda f, k: f["x"] * k, k=1.0),
+          changes={"output_shape": (2,)},
+          primary_change={"func": lambda f: f["x"]},
+      ),
+      dict(
+          testcase_name="obs",
+          obj=config.Obs(lambda f, k: f["x"] * k, k=1.0).configure(
+              scale=2.0, output_shape=(1,)
+          ),
+          changes={"scale": 3.0},
+          primary_change={"func": lambda f: f["x"]},
+      ),
+      dict(
+          testcase_name="reward",
+          obj=config.Reward(lambda f, k: f["x"] * k, weight=1.0, k=2.0),
+          changes={"weight": 0.5},
+          primary_change={"func": lambda f: f["x"]},
+      ),
+      dict(
+          testcase_name="metric",
+          obj=config.Metric(lambda f, k: f["x"] * k, reduce="mean", k=2.0),
+          changes={"reduce": "max"},
+          primary_change={"func": lambda f: f["x"]},
+      ),
+      dict(
+          testcase_name="component",
+          obj=config.Component(
+              clock_device.ClockDevice, time_output_name="t"
+          ).mark_privileged(),
+          changes={"privileged": False},
+          primary_change={"component_type": clock_device.ClockDevice},
+      ),
+  )
+  def test_dataclasses_replace_rejects_custom_init_configs(
+      self,
+      obj,
+      changes: dict[str, object],
+      primary_change: dict[str, object],
+  ):
+    with self.assertRaisesRegex(TypeError, "init=False"):
+      dataclasses.replace(obj, **changes)
+    with self.assertRaisesRegex(TypeError, "init=False"):
+      dataclasses.replace(obj, **primary_change)
+    with self.assertRaises(TypeError):
+      dataclasses.replace(obj)
+    with self.assertRaises(TypeError):
+      dataclasses.replace(obj, k=2.0)
+    with self.assertRaises(TypeError):
+      dataclasses.replace(obj, func_or_key=lambda f: f["x"])
+    self.assertEqual(copy.copy(obj), obj)
+    self.assertEqual(copy.deepcopy(obj), obj)
+    self.assertTrue(dataclasses.is_dataclass(obj))
+    self.assertNotEmpty(dataclasses.fields(obj))
+
+  def test_obs_group_rejects_non_obs_kwargs_and_supports_replace(self):
+    obs = config.Obs("time").configure(output_shape=(1,))
+    group = config.ObsGroup(terms={"t": obs}, enable_noise=True)
+    replaced = dataclasses.replace(group, enable_noise=False)
+    self.assertFalse(replaced.enable_noise)
+    self.assertEqual(replaced.terms, {"t": obs})
+    with self.assertRaisesRegex(TypeError, "must be an Obs"):
+      config.ObsGroup(enable_nois=False)  # pyrefly: ignore[bad-argument-type]
+    with self.assertRaisesRegex(TypeError, "must be an Obs"):
+      config.ObsGroup(terms={"t": "time"})  # pyrefly: ignore[bad-assignment]
+    with self.assertRaisesRegex(TypeError, "must be an Obs"):
+      dataclasses.replace(
+          group, enable_nois=False  # pyrefly: ignore[unexpected-keyword]
+      )
+    with self.assertRaisesRegex(TypeError, "must be an Obs"):
+      dataclasses.replace(
+          group, terms={"t": "time"}  # pyrefly: ignore[bad-assignment]
+      )
 
   def test_obs_rejects_positional_args_and_string_key_kwargs(self):
     with self.assertRaises(TypeError):
@@ -626,6 +705,17 @@ class ConfigTest(absltest.TestCase):
       config.Obs("joint_pos", extra_kwarg=1)  # pyrefly: ignore[bad-argument-type]
     with self.assertRaises(TypeError):
       config.Metric("joint_pos", extra_kwarg=1)
+    with self.assertRaises(TypeError):
+      config.Obs(key="time")  # pyrefly: ignore[no-matching-overload]
+    with self.assertRaises(TypeError):
+      config.Obs(func_or_key="time")  # pyrefly: ignore[no-matching-overload]
+    with self.assertRaises(TypeError):
+      config.Metric(func_or_key="time")  # pyrefly: ignore[bad-argument-count]
+    with self.assertRaises(TypeError):
+      dataclasses.replace(
+          config.Obs("time"),
+          func_or_key="other",  # pyrefly: ignore[unexpected-keyword]
+      )
 
   def test_misspelled_term_kwargs_raise_type_error(self):
     def scale_time(features, scale: float = 1.0) -> torch.Tensor:

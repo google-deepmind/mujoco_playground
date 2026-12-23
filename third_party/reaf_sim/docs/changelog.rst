@@ -9,6 +9,19 @@ Upcoming Version (not yet released)
 
    - Removed deprecated ``get_substep_measurements`` and ``process_substep_measurements`` from
      :class:`~reaf.simulation.torch.Device` and :class:`~reaf.simulation.torch.SubstepMeasurementsProcessor`.
+   - :class:`~reaf.simulation.torch.ZeroRewardProvider` now emits scalar ``(nworld,)`` rewards with
+     ``specs.Array(shape=(), dtype=np.float32)`` instead of ``(nworld, 1)`` / ``shape=(1,)``, matching
+     :class:`~reaf.simulation.torch.FunctionalRewardProvider` and
+     :class:`~reaf.simulation.torch.PassthroughRewardProvider`.
+   - :meth:`~reaf.simulation.torch.TaskLayer.validate_spec` now validates ``required_features_keys()`` for the reward
+     provider, termination checkers, and discount provider in addition to feature producers.
+   - Custom-``__init__`` :mod:`~reaf.simulation.torch.flat_scene` config classes (``Term``, ``Obs``, ``Reward``,
+     ``Metric``, ``Component``) now reject ``dataclasses.replace(...)`` with ``TypeError``, ``Obs`` and ``Metric`` now
+     accept ``func_or_key`` positionally only, and ``ObsGroup`` rejects non-``Obs`` entries in ``terms`` and keyword
+     arguments.
+
+     **Migration:** Use ``copy.copy``/``copy.deepcopy`` or re-instantiate config objects instead of
+     ``dataclasses.replace(...)``, and pass ``Obs``/``Metric``'s first argument positionally.
 
 - Supported outer CUDA graph capture in :class:`~reaf.simulation.torch.Simulator` (inline ``mjw.*`` dispatch when
   ``wp.get_device(xpu_device).is_capturing`` is ``True``) and in-place ``TimeStep.step_type`` updates in

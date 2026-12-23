@@ -24,6 +24,7 @@ import numpy as np
 from reaf.core import commands_processor as core_commands_processor
 from reaf.simulation.torch._src.core import discount_provider as torch_discount_provider
 from reaf.simulation.torch._src.core import feature_producer as feature_producer_module
+from reaf.simulation.torch._src.core import reward_provider as torch_reward_provider
 from reaf.simulation.torch._src.core import task_layer as task_layer_module
 from reaf.simulation.torch._src.core import termination_checker as core_termination_checker
 import torch
@@ -59,16 +60,35 @@ def _producer(
   return prod
 
 
+def _consumer[T](spec_cls: type[T], name: str, required: Iterable[str]) -> T:
+  comp = mock.create_autospec(spec_cls, instance=True)
+  # Exercise both string-property (e.g. FunctionalTerminationChecker) and
+  # method `name()` implementations in `TaskLayer._validate_features_spec`.
+  if spec_cls is core_termination_checker.TerminationChecker:
+    comp.name = name
+  else:
+    comp.name.return_value = name
+  comp.required_features_keys.return_value = set(required)
+  return comp
+
+
 def _task_layer(
     commands_processors: Sequence[
         core_commands_processor.CommandsProcessor
     ] = (),
     features_producers: Sequence[feature_producer_module.FeatureProducer] = (),
+    termination_checkers: Sequence[
+        core_termination_checker.TerminationChecker
+    ] = (),
+    reward_provider: torch_reward_provider.RewardProvider | None = None,
+    discount_provider: torch_discount_provider.DiscountProvider | None = None,
 ) -> task_layer_module.TaskLayer:
   return task_layer_module.TaskLayer(
       commands_processors=commands_processors,
       features_producers=features_producers,
-      termination_checkers=(),
+      termination_checkers=termination_checkers,
+      reward_provider=reward_provider,
+      discount_provider=discount_provider,
       xpu_device="cpu",
   )
 
@@ -202,6 +222,7 @@ class TaskLayerValidateSpecTest(parameterized.TestCase):
     self.assertTrue(layer.has_component("zero_reward"))
     provider = layer.get_component_by_name("zero_reward")
     self.assertEqual(provider.name(), "zero_reward")
+    self.assertEqual(layer.reward_spec().shape, ())
     self.assertTrue(layer.has_component("default_discount"))
     self.assertEqual(
         layer.get_component_by_name("default_discount").name(),
@@ -232,6 +253,57 @@ class TaskLayerValidateSpecTest(parameterized.TestCase):
     )
     self.assertFalse(custom_layer.has_component(""))
     self.assertNotIn(None, custom_layer._components_by_name)
+
+  @parameterized.named_parameters(
+      dict(
+          testcase_name="reward_provider_missing_key",
+          reward_provider=_consumer(
+              torch_reward_provider.RewardProvider, "rew", ["missing_k"]
+          ),
+          error=r"reward provider 'rew' requires keys \['missing_k'\]",
+      ),
+      dict(
+          testcase_name="termination_checker_missing_key",
+          termination_checkers=(
+              _consumer(
+                  core_termination_checker.TerminationChecker,
+                  "term",
+                  ["missing_k"],
+              ),
+          ),
+          error=r"termination checker 'term' requires keys \['missing_k'\]",
+      ),
+      dict(
+          testcase_name="discount_provider_missing_key",
+          discount_provider=_consumer(
+              torch_discount_provider.DiscountProvider, "disc", ["missing_k"]
+          ),
+          error=r"discount provider 'disc' requires keys \['missing_k'\]",
+      ),
+  )
+  def test_validate_spec_checks_feature_consumers(
+      self,
+      error: str,
+      reward_provider: torch_reward_provider.RewardProvider | None = None,
+      termination_checkers: Sequence[
+          core_termination_checker.TerminationChecker
+      ] = (),
+      discount_provider: torch_discount_provider.DiscountProvider | None = None,
+  ):
+    with self.assertRaisesRegex(ValueError, error):
+      _task_layer(
+          termination_checkers=termination_checkers,
+          reward_provider=reward_provider,
+          discount_provider=discount_provider,
+      ).validate_spec(device_layer_measurements_spec=_DEV_MEAS)
+
+    # Succeeds once a feature producer provides the required key.
+    _task_layer(
+        features_producers=(_producer("p", ["dev/m1"], ["missing_k"]),),
+        termination_checkers=termination_checkers,
+        reward_provider=reward_provider,
+        discount_provider=discount_provider,
+    ).validate_spec(device_layer_measurements_spec=_DEV_MEAS)
 
 
 if __name__ == "__main__":

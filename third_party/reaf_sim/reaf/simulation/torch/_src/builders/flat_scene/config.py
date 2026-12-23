@@ -45,14 +45,16 @@ def _feature(features: Mapping[str, Any], *, key: str) -> Any:
   return features[key]
 
 
-@dataclass
+# Fields use `init=False` on custom-`__init__` configs so `dataclasses.replace`
+# raises `TypeError` instead of silently corrupting `params`.
+@dataclass(init=False)
 class Term:
   """Universal term: function + params."""
 
-  func: Callable[..., Any]
-  params: dict[str, Any] = field(default_factory=dict)
-  output_shape: tuple[int, ...] | None = None
-  curricula: dict[str, Any] = field(default_factory=dict)
+  func: Callable[..., Any] = field(init=False)
+  params: dict[str, Any] = field(default_factory=dict, init=False)
+  output_shape: tuple[int, ...] | None = field(default=None, init=False)
+  curricula: dict[str, Any] = field(default_factory=dict, init=False)
 
   def __init__(
       self,
@@ -82,35 +84,39 @@ class Term:
     return self
 
 
-@dataclass
+@dataclass(init=False)
 class Obs(Term):
   """Observation term with explicit post-processing modifiers and kwargs."""
 
-  bias: Any = None
-  noise: Any = None
-  scale: Any = None
-  offset: Any = None
-  clip: dict[str, Any] | None = None
-  history_length: int = 0
-  dtype: Any = None
-  output_shape: tuple[int, ...] | None = None
+  bias: Any = field(default=None, init=False)
+  noise: Any = field(default=None, init=False)
+  scale: Any = field(default=None, init=False)
+  offset: Any = field(default=None, init=False)
+  clip: dict[str, Any] | None = field(default=None, init=False)
+  history_length: int = field(default=0, init=False)
+  dtype: Any = field(default=None, init=False)
+  output_shape: tuple[int, ...] | None = field(default=None, init=False)
 
   @overload
-  def __init__(self, key: str) -> None:
+  def __init__(self, key: str, /) -> None:
     ...
 
   @overload
   def __init__(
       self,
       func: Callable[Concatenate[Any, _P], Any],
+      /,
       *args: _P.args,
       **params: _P.kwargs,
   ) -> None:
     ...
 
+  # Positional-only `func_or_key` prevents `dataclasses.replace` from bypassing
+  # `init=False` when the parameter name differs from the `func` field.
   def __init__(
       self,
       func_or_key: Callable[..., Any] | str,
+      /,
       *args: Any,
       **params: Any,
   ):
@@ -165,11 +171,11 @@ class Obs(Term):
     return self
 
 
-@dataclass
+@dataclass(init=False)
 class Reward(Term):
   """Reward term with explicit weight and kwargs."""
 
-  weight: float = 1.0
+  weight: float = field(default=1.0, init=False)
 
   def __init__(
       self,
@@ -187,15 +193,18 @@ class Reward(Term):
     return set(self.params) | {"weight"}
 
 
-@dataclass
+@dataclass(init=False)
 class Metric(Term):
   """Metric term evaluated at each step and reduced over episodes."""
 
-  reduce: MetricReduceMode = "mean"
+  reduce: MetricReduceMode = field(default="mean", init=False)
 
+  # Positional-only `func_or_key` prevents `dataclasses.replace` from bypassing
+  # `init=False` (parameter name differs from the `func` field).
   def __init__(
       self,
       func_or_key: Callable[Concatenate[Any, _P], Any] | str,
+      /,
       reduce: MetricReduceMode = "mean",
       *args: _P.args,
       **params: _P.kwargs,
@@ -230,10 +239,14 @@ class ObsGroup:
       enable_noise: bool = False,
       **named_terms: Obs,
   ):
-    merged: dict[str, Obs] = {}
-    if terms is not None:
-      merged.update(terms)
+    merged: dict[str, Obs] = dict(terms) if terms is not None else {}
     merged.update(named_terms)
+    for key, value in merged.items():
+      if not isinstance(value, Obs):
+        raise TypeError(
+            f"ObsGroup entry {key!r} must be an Obs, got"
+            f" {type(value).__name__}."
+        )
     self.terms = merged
     self.enable_noise = enable_noise
 
@@ -254,26 +267,30 @@ class _Configurable(Protocol[_P_spec]):
     ...
 
 
-@dataclass
+@dataclass(init=False)
 class Component(Generic[_P_spec]):
   """Unified configuration for REAF devices, processors, etc.."""
 
-  # The class of the component.
-  component_type: type[Any]  # e.g., ActuatorDevice, CameraDevice, etc.
+  # The class of the component (e.g., ActuatorDevice, CameraDevice).
+  component_type: type[Any] = field(init=False)
   # Parameters sent to configure_spec.
-  build_params: dict[str, Any] = field(default_factory=dict)
+  build_params: dict[str, Any] = field(default_factory=dict, init=False)
   # Parameters sent to object constructor.
-  runtime_params: dict[str, Any] = field(default_factory=dict)
+  runtime_params: dict[str, Any] = field(default_factory=dict, init=False)
 
   # Optional scene spec and attachment info; set via `attach(...)`.
-  spec_fn: Callable[[], mujoco.MjSpec] | None = None
-  attachment_prefix: str = ""
-  attachment_site: str | None = None
-  attachment_pos: tuple[float, float, float] | None = None
-  attachment_quat: tuple[float, float, float, float] | None = None
+  spec_fn: Callable[[], mujoco.MjSpec] | None = field(default=None, init=False)
+  attachment_prefix: str = field(default="", init=False)
+  attachment_site: str | None = field(default=None, init=False)
+  attachment_pos: tuple[float, float, float] | None = field(
+      default=None, init=False
+  )
+  attachment_quat: tuple[float, float, float, float] | None = field(
+      default=None, init=False
+  )
   # Whether this component is simulation/learner-only and should be pruned when
   # building a deployment config via `make_deployment_config`.
-  privileged: bool = False
+  privileged: bool = field(default=False, init=False)
 
   @overload
   def __init__(

@@ -176,7 +176,9 @@ class TaskLayer:
 
     Features producers run in order. Each producer can only require device
     layer measurements and features of earlier producers, and must not produce
-    a key that already exists. Commands processors run in order from the policy
+    a key that already exists. The reward provider, termination checkers, and
+    discount provider can only require device layer measurements and features
+    of features producers. Commands processors run in order from the policy
     to the device layer. Each command that a processor produces must be
     consumed by a later processor or by the device layer.
 
@@ -187,8 +189,8 @@ class TaskLayer:
         `None` is treated as an empty spec.
 
     Raises:
-      ValueError: If a features producer or a commands processor does not match
-        the device layer specs or its position in the processing chain.
+      ValueError: If a task layer component does not match the device layer
+        specs or its position in the processing chain.
     """
     self._validate_features_spec(device_layer_measurements_spec or {})
     self._validate_commands_spec(device_layer_commands_spec or {})
@@ -196,7 +198,7 @@ class TaskLayer:
   def _validate_features_spec(
       self, device_layer_measurements_spec: Mapping[str, specs.Array]
   ) -> None:
-    """Checks the features producers against the available feature keys."""
+    """Checks features producers and consumers against available keys."""
     available_keys = set(device_layer_measurements_spec)
     for producer in self._features_producers:
       missing_keys = set(producer.required_features_keys()) - available_keys
@@ -217,6 +219,20 @@ class TaskLayer:
             " features producers."
         )
       available_keys |= produced_keys
+
+    for kind, component in (
+        ("reward provider", self._reward_provider),
+        *(("termination checker", c) for c in self._termination_checkers),
+        ("discount provider", self._discount_provider),
+    ):
+      missing_keys = set(component.required_features_keys()) - available_keys
+      if missing_keys:
+        name = component.name() if callable(component.name) else component.name
+        raise ValueError(
+            f"Failed to validate features spec: {kind} {name!r} requires keys"
+            f" {sorted(missing_keys)} that are not device layer measurements or"
+            " features of features producers."
+        )
 
   def _validate_commands_spec(
       self, device_layer_commands_spec: Mapping[str, gdmr_types.AnyArraySpec]

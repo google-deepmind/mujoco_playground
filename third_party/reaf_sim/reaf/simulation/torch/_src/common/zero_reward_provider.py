@@ -37,9 +37,7 @@ class ZeroRewardProvider(reward_provider.RewardProvider):
       name: str = 'zero_reward_provider',
   ):
     self._name = name
-    self._reward = torch.zeros(
-        nworld, 1, dtype=torch.float32, device=xpu_device
-    )
+    self._reward = torch.zeros(nworld, dtype=torch.float32, device=xpu_device)
 
   def name(self) -> str:
     return self._name
@@ -52,7 +50,7 @@ class ZeroRewardProvider(reward_provider.RewardProvider):
 
   def reward_spec(self) -> gdmr_types.PyTree[specs.Array]:  # pyrefly: ignore[invalid-type-var]
     """Returns the spec for a constant zero reward."""
-    return specs.Array(shape=(1,), dtype=np.float32)
+    return specs.Array(shape=(), dtype=np.float32)
 
   def required_features_keys(self) -> set[str]:
     """Returns empty set.

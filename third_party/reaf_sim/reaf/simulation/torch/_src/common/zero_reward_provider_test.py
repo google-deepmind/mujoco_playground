@@ -39,14 +39,14 @@ class ZeroRewardProviderTest(parameterized.TestCase):
   def test_reward_spec(self):
     spec = self.provider.reward_spec()
     self.assertIsInstance(spec, specs.Array)
-    self.assertEqual(spec.shape, (1,))
+    self.assertEqual(spec.shape, ())
     self.assertEqual(spec.dtype, np.float32)
 
   def test_compute_reward(self):
     # It doesn't use required_features, so passing empty dict is fine.
     reward = self.provider.compute_reward({})
     expected_reward = torch.zeros(
-        self.nworld, 1, dtype=torch.float32, device=self.xpu_device
+        self.nworld, dtype=torch.float32, device=self.xpu_device
     )
     torch.testing.assert_close(reward, expected_reward)
 
