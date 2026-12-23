@@ -276,16 +276,31 @@ def _validate_topology(pts: np.ndarray, tris: np.ndarray) -> None:
     raise ValueError('Unused vertices in box mesh.')
 
 
-def build_box_xml(cfg: cfg_mod.BoxTapingConfig, mesh: BoxMesh) -> str:
+def build_box_xml(
+    cfg: cfg_mod.BoxTapingConfig,
+    mesh: BoxMesh,
+    *,
+    material: str = 'bt_kraft',
+    texcoord: np.ndarray | None = None,
+) -> str:
   """Serializes the box `<flexcomp>` and optional compressible pillow XML."""
+  mat = cfg_mod.validate_xml_identifier(material, 'material')
   pt_s = ' '.join(f'{float(v):.6f}' for v in mesh.points_world.reshape(-1))
   el_s = ' '.join(str(int(v)) for v in mesh.triangles.reshape(-1))
+  tc_attr = ''
+  if texcoord is not None:
+    if texcoord.shape != (mesh.nvert, 2):
+      raise ValueError(
+          f'Expected texcoord shape {(mesh.nvert, 2)}, got {texcoord.shape}.'
+      )
+    tc_s = ' '.join(f'{float(v):.5f}' for v in texcoord.reshape(-1))
+    tc_attr = f' texcoord="{tc_s}"'
   ya = f' yield="0 {cfg.box_yield_bend:.6g}"' if cfg.box_yield_bend > 0 else ''
   bxml = (
       f'<flexcomp name={saxutils.quoteattr(cfg.box_name)} type="direct" dim="2"'
       f' radius="{cfg.box_radius:.6g}" mass="{cfg.box_mass:.6g}"'
-      f' flatskin="true" material="bt_kraft" point="{pt_s}"'
-      f' element="{el_s}"><elasticity young="{cfg.box_young:.6g}"'
+      f' flatskin="true" material="{mat}" point="{pt_s}"'
+      f' element="{el_s}"{tc_attr}><elasticity young="{cfg.box_young:.6g}"'
       f' poisson="{cfg.box_poisson:.6g}" thickness="{cfg.box_thickness:.6g}"'
       f' elastic2d="both" damping="{cfg.box_damping:.6g}"{ya}/><contact'
       f' ipc="true" condim="3" friction="{cfg.box_friction:.4f} 0.005 0.0001"'

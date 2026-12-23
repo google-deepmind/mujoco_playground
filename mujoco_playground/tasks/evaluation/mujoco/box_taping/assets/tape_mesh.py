@@ -246,10 +246,19 @@ def build_tape_xml(
     *,
     ct: int,
     ca: int,
+    texcoord: np.ndarray | None = None,
 ) -> str:
   """Serializes one direct dim=2 adhesive tape `<flexcomp>`."""
   pt_str = ' '.join(f'{float(v):.6f}' for v in mesh.points_world.reshape(-1))
   el_str = ' '.join(str(int(v)) for v in mesh.triangles.reshape(-1))
+  tc_attr = ''
+  if texcoord is not None:
+    if texcoord.shape != (mesh.nvert, 2):
+      raise ValueError(
+          f'Expected texcoord shape {(mesh.nvert, 2)}, got {texcoord.shape}.'
+      )
+    tc_s = ' '.join(f'{float(v):.5f}' for v in texcoord.reshape(-1))
+    tc_attr = f' texcoord="{tc_s}"'
   yb_attr = f' yield="0 {sp.yield_bend:.6g}"' if sp.yield_bend > 0.0 else ''
   rt = cfg.tape_radius if sp.radius is None else sp.radius
   mat = 'bt_tape_blue' if sp.color == 'blue' else 'bt_tape_mat'
@@ -257,7 +266,8 @@ def build_tape_xml(
       f'<flexcomp name={saxutils.quoteattr(f"{sp.name}_tape")} type="direct"'
       ' dim="2"'
       f' radius="{rt:.6g}" mass="{sp.mass:.6g}" flatskin="false"'
-      f' material="{mat}" point="{pt_str}" element="{el_str}"><elasticity'
+      f' material="{mat}" point="{pt_str}" element="{el_str}"{tc_attr}>'
+      '<elasticity'
       f' young="{cfg.tape_young:.6g}" poisson="{cfg.tape_poisson:.6g}"'
       f' thickness="{sp.thickness:.6g}" elastic2d="both"'
       f' damping="{cfg.tape_damping:.6g}"{yb_attr}/><contact ipc="true"'

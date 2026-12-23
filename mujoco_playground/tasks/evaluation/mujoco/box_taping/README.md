@@ -146,3 +146,25 @@ uv run --group cpu playground eval \
   --eval_id=box_taping/easy/dual_yam \
   --viewer
 ```
+
+## Holiday Theme
+
+Pass `theme="holiday"` to `make_config`, `box_taping_scene`, or `make_eval` for
+an opt-in, visual-only holiday gift-packing workshop appearance (winter-twilight
+skybox, warm wood floor and oak bench, crimson snowflake-wrapped box, cream
+foam insert on `hard`, gold center ribbon and emerald edge ribbons, festive
+dispenser accents, and static non-colliding background props).
+
+All textures and prop meshes are generated procedurally, and every added geom is
+a zero-mass, non-colliding visual geom on `worldbody` outside the active
+workspace. Physics and the pre-settled `home` keyframes are unchanged, and
+`REGISTRY` stays limited to the canonical `theme="default"` presets
+(`box_taping/easy/dual_yam` and `box_taping/hard/dual_yam`). To launch the
+holiday theme from the CLI, point `--registry` at `HOLIDAY_REGISTRY`:
+
+```bash
+uv run --group cpu playground eval \
+  --registry=mujoco_playground.tasks.evaluation.mujoco.box_taping.evals:HOLIDAY_REGISTRY \
+  --eval_id=box_taping/hard/dual_yam \
+  --viewer
+```

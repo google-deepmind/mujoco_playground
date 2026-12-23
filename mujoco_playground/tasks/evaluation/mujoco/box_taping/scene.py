@@ -26,6 +26,7 @@ from mujoco_playground.tasks.evaluation import scene_utils
 from mujoco_playground.tasks.evaluation.mujoco.box_taping import config as cfg_mod
 from mujoco_playground.tasks.evaluation.mujoco.box_taping import scorer as scorer_mod
 from mujoco_playground.tasks.evaluation.mujoco.box_taping.assets import box_mesh as box_mod
+from mujoco_playground.tasks.evaluation.mujoco.box_taping.assets import holiday_theme
 from mujoco_playground.tasks.evaluation.mujoco.box_taping.assets import tape_gun as gun_mod
 from mujoco_playground.tasks.evaluation.mujoco.box_taping.assets import tape_mesh as tape_mod
 import numpy as np
@@ -109,7 +110,11 @@ class BoxTapingScene:
 
 
 def _configure_options_and_visual(
-    spec: mujoco.MjSpec, cfg: cfg_mod.BoxTapingConfig, model_name: str
+    spec: mujoco.MjSpec,
+    cfg: cfg_mod.BoxTapingConfig,
+    model_name: str,
+    *,
+    include_visual: bool = True,
 ) -> None:
   """Sets compiler, solver, arena memory, statistic, and visual defaults."""
   spec.modelname = model_name
@@ -132,15 +137,16 @@ def _configure_options_and_visual(
 
   spec.stat.extent = 1.0
   spec.stat.center = [cfg.box_cx, 0.0, cfg.box_top_z]
-  spec.visual.global_.offwidth = 1280
-  spec.visual.global_.offheight = 960
-  spec.visual.quality.shadowsize = 2048
-  spec.visual.headlight.ambient = [0.20, 0.20, 0.21]
-  spec.visual.headlight.diffuse = [0.16, 0.16, 0.16]
-  spec.visual.headlight.specular = [0.03, 0.03, 0.03]
-  spec.visual.map.force = 0.015
-  spec.visual.map.znear = 0.015
-  spec.visual.map.zfar = 20.0
+  if include_visual:
+    spec.visual.global_.offwidth = 1280
+    spec.visual.global_.offheight = 960
+    spec.visual.quality.shadowsize = 2048
+    spec.visual.headlight.ambient = [0.20, 0.20, 0.21]
+    spec.visual.headlight.diffuse = [0.16, 0.16, 0.16]
+    spec.visual.headlight.specular = [0.03, 0.03, 0.03]
+    spec.visual.map.force = 0.015
+    spec.visual.map.znear = 0.015
+    spec.visual.map.zfar = 20.0
 
 
 def _add_assets(spec: mujoco.MjSpec) -> None:
@@ -286,6 +292,7 @@ def _add_bench(spec: mujoco.MjSpec, cfg: cfg_mod.BoxTapingConfig) -> None:
       priority=1,
       contype=cfg_mod.BIT_STATIC,
       conaffinity=cfg_mod.CA_STATIC,
+      castshadow=cfg.theme != "holiday",
   )
   bench = spec.worldbody.add_body(name="packing_bench", pos=[0.0, 0.0, 0.0])
   bench.add_geom(
@@ -386,8 +393,18 @@ def _add_direct_solve_tendon(
 
 def build_scene(cfg: cfg_mod.BoxTapingConfig) -> BuiltTapingScene:
   """Builds all procedural meshes and XML fragments for `cfg`."""
+  is_holiday = cfg.theme == "holiday"
   bm = box_mod.build_box_mesh(cfg)
-  body_parts = [box_mod.build_box_xml(cfg, bm)]
+  if is_holiday:
+    box_xml = box_mod.build_box_xml(
+        cfg,
+        bm,
+        material=holiday_theme.BOX_MATERIAL,
+        texcoord=holiday_theme.box_texcoord(cfg, bm),
+    )
+  else:
+    box_xml = box_mod.build_box_xml(cfg, bm)
+  body_parts = [box_xml]
   contact_parts: list[str] = []
   equality_parts: list[str] = []
   tapes: dict[str, tape_mod.TapeMesh] = {}
@@ -418,22 +435,31 @@ def build_scene(cfg: cfg_mod.BoxTapingConfig) -> BuiltTapingScene:
       tca |= ctr_bit
     if sp.collides_with_edges:
       tca |= edge_bits & ~tb
+    tape_tc = holiday_theme.tape_texcoord(sp, tm) if is_holiday else None
     body_parts.extend([
         gb.holster_xml,
         gb.body_xml,
-        tape_mod.build_tape_xml(cfg, sp, tm, ct=tb, ca=tca),
+        tape_mod.build_tape_xml(cfg, sp, tm, ct=tb, ca=tca, texcoord=tape_tc),
     ])
     contact_parts.append(gb.contact_xml)
     if gb.equality_xml:
       equality_parts.append(gb.equality_xml)
     tapes[sp.name] = tm
     guns[sp.name] = gb
+  fixture_vis = gun_mod.fixture_visual_assets_xml(cfg.fixture)
+  if is_holiday:
+    body_parts.append(holiday_theme.props_xml(cfg))
+    asset_xml = "\n".join(
+        p for p in (holiday_theme.assets_xml(), fixture_vis) if p
+    )
+  else:
+    asset_xml = fixture_vis
   return BuiltTapingScene(
       config=cfg,
       box=bm,
       tapes=tapes,
       guns=guns,
-      asset_xml=gun_mod.fixture_visual_assets_xml(cfg.fixture),
+      asset_xml=asset_xml,
       body_xml="\n".join(body_parts),
       contact_xml="\n".join(contact_parts),
       equality_xml="\n".join(equality_parts),
@@ -541,15 +567,16 @@ def build_mj_spec(
 ) -> tuple[mujoco.MjSpec, BuiltTapingScene]:
   """Builds an `MjSpec` for `cfg`, optionally including the settled `home` key.
 
-  Procedural `<flexcomp>` meshes and dispenser assemblies come from `assets/`
-  as XML fragments (since `<flexcomp>` is an XML compiler macro); all scene
-  geometry, materials, lights, cameras, mount frames, options, and the
-  direct-solve tendon are added via the `MjSpec` API.
+  Procedural `<flexcomp>` meshes, dispenser assemblies, and optional holiday
+  theme assets/props come from `assets/` as XML fragments; all scene geometry,
+  default materials, lights, visual settings, cameras, mount frames, options,
+  and the direct-solve tendon are added via the `MjSpec` API.
   """
   name = cfg_mod.validate_xml_identifier(
       f"box_taping_{cfg.preset}" if model_name is None else model_name,
       "model_name",
   )
+  is_holiday = cfg.theme == "holiday"
   built = build_scene(cfg)
   parts = ["<mujoco>", '<compiler angle="radian" autolimits="true"/>']
   if built.asset_xml.strip():
@@ -560,7 +587,7 @@ def build_mj_spec(
   if built.equality_xml.strip():
     parts.extend(["<equality>", built.equality_xml, "</equality>"])
   if include_home_key:
-    if cfg != cfg_mod.make_config(cfg.preset):
+    if cfg != cfg_mod.make_config(cfg.preset, theme=cfg.theme):
       raise ValueError(
           f"include_home_key=True requires the default {cfg.preset!r} preset;"
           " pass include_home_key=False when overriding config fields."
@@ -569,9 +596,14 @@ def build_mj_spec(
   parts.append("</mujoco>\n")
 
   spec = mujoco.MjSpec.from_string("\n".join(parts))
-  _configure_options_and_visual(spec, cfg, name)
-  _add_assets(spec)
-  _add_lights(spec)
+  _configure_options_and_visual(spec, cfg, name, include_visual=not is_holiday)
+  if is_holiday:
+    holiday_theme.configure_visual(spec)
+    holiday_theme.embed_spec_textures(spec)
+    holiday_theme.add_lights(spec)
+  else:
+    _add_assets(spec)
+    _add_lights(spec)
   _add_bench(spec, cfg)
   _add_cameras(spec, cfg)
   _add_direct_solve_tendon(spec, cfg)

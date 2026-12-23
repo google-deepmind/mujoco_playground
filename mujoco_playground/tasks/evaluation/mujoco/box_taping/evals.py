@@ -133,12 +133,14 @@ def make_eval(
   )
 
 
-def eval_specs() -> list[evaluation.EvalSpec]:
+def eval_specs(
+    *, theme: cfg_mod.VisualTheme = "default"
+) -> list[evaluation.EvalSpec]:
   """Returns eval specs for every `(preset, robot)` pair."""
   return [
       evaluation.EvalSpec(
           id=eval_id(preset, robot),
-          config_fn=functools.partial(make_eval, preset, robot),
+          config_fn=functools.partial(make_eval, preset, robot, theme=theme),
           description=f"{robot}: {_DESCRIPTIONS[preset]}",
       )
       for preset in cfg_mod.ALL_PRESETS
@@ -147,3 +149,4 @@ def eval_specs() -> list[evaluation.EvalSpec]:
 
 
 REGISTRY = eval_registry.EvalRegistry(eval_specs())
+HOLIDAY_REGISTRY = eval_registry.EvalRegistry(eval_specs(theme="holiday"))

@@ -8,6 +8,7 @@ MuJoCo Playground follows `MuJoCo's semantic versioning
 Upcoming Version
 ----------------
 
+- Added an opt-in, visual-only ``theme="holiday"`` option to the ``box_taping`` evaluation task.
 - Added CPU IPC deformable cardboard box taping evaluation tasks (``box_taping/easy/dual_yam`` and ``box_taping/hard/dual_yam``)
   under ``mujoco_playground.tasks.evaluation.mujoco.box_taping`` with a default dual-YAM (``yam_linear_4310``)
   embodiment, pure MuJoCo/NumPy scoring, and pre-settled keyframes.

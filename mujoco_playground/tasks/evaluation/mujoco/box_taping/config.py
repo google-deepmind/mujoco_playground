@@ -25,6 +25,9 @@ from typing import Unpack
 DifficultyPreset = Literal["easy", "hard"]
 ALL_PRESETS: tuple[DifficultyPreset, ...] = ("easy", "hard")
 
+VisualTheme = Literal["default", "holiday"]
+ALL_THEMES: tuple[VisualTheme, ...] = ("default", "holiday")
+
 FixtureKind = Literal["tapered_m_top", "parallel_block"]
 
 # Collision bitmasks. Attached robots must use contype within bits 1|2|4
@@ -205,6 +208,7 @@ class BoxTapingConfig:
   """All tunable parameters for scene generation and success checks."""
 
   preset: DifficultyPreset = "easy"
+  theme: VisualTheme = "default"
 
   # Table and box placement. box_yaw=-pi/2 puts seam along world Y (local +x at
   # world -y) so the vertical center-tack starts without pre-rotating the box.
@@ -308,6 +312,10 @@ class BoxTapingConfig:
   def __post_init__(self) -> None:
     if self.preset not in ALL_PRESETS:
       raise ValueError(f"Unknown preset {self.preset!r}.")
+    if self.theme not in ALL_THEMES:
+      raise ValueError(
+          f"Unknown theme {self.theme!r}; expected one of {ALL_THEMES!r}."
+      )
     if (
         not math.isfinite(self.maj_flap_len)
         or not math.isfinite(self.box_w)
@@ -501,6 +509,7 @@ def default_strips(
 class BoxTapingEvalOverrides(TypedDict, total=False):
   """Typed optional keyword overrides accepted by `make_eval`."""
 
+  theme: VisualTheme
   table_x_range: tuple[float, float]
   table_y_range: tuple[float, float]
   table_top_z: float

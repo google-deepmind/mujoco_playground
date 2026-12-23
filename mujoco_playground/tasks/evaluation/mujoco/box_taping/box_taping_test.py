@@ -17,6 +17,7 @@ from collections.abc import Sequence
 import dataclasses
 import math
 import tempfile
+import warnings
 
 from absl.testing import absltest
 from absl.testing import parameterized
@@ -550,6 +551,95 @@ class ConfigAndSceneTest(parameterized.TestCase):
       settle_mod.save_home_key("easy", "/tmp/unused.xml", settle_steps=0)
     with self.assertRaises(ValueError):
       settle_mod.save_home_key("easy", "/tmp/unused.xml", settle_steps=-5)
+    with self.assertRaisesRegex(ValueError, "Unknown theme"):
+      cfg_mod.make_config(
+          "easy", theme="spooky"  # pyrefly: ignore[bad-argument-type]
+      )
+    with self.assertRaises(ValueError):
+      scene_mod.build_mj_spec(
+          cfg_mod.make_config("easy", theme="holiday", table_top_z=0.90)
+      )
+
+  @parameterized.named_parameters(("easy", "easy"), ("hard", "hard"))
+  def test_holiday_theme_registry_and_physics_parity(
+      self, preset: cfg_mod.DifficultyPreset
+  ) -> None:
+    hol_reg = eval_registry.load(
+        "mujoco_playground.tasks.evaluation.mujoco.box_taping.evals"
+        ":HOLIDAY_REGISTRY"
+    )
+    self.assertEqual(hol_reg.list_ids(), evals_mod.REGISTRY.list_ids())
+    hol_env = hol_reg.eval_spec(evals_mod.eval_id(preset)).config_fn()
+    assert isinstance(hol_env.base_scene, mujoco.MjSpec)
+    self.assertIsNotNone(hol_env.base_scene.material("bt_hol_box_wrap"))
+
+    with warnings.catch_warnings(record=True) as caught:
+      warnings.simplefilter("always")
+      env_d = flat_scene.build_env(
+          evals_mod.make_eval(preset, theme="default", include_cameras=False)
+      )
+      env_h = flat_scene.build_env(
+          evals_mod.make_eval(preset, theme="holiday", include_cameras=False)
+      )
+    self.assertEmpty(
+        [str(w.message) for w in caught if "asset dict" in str(w.message)]
+    )
+    try:
+      env_d.reset()
+      env_h.reset()
+      sim_d, sim_h = env_d.device_layer.sim, env_h.device_layer.sim
+      assert sim_d is not None and sim_h is not None
+      md, dd = sim_d.mj_model, sim_d.mj_data
+      mh, dh = sim_h.mj_model, sim_h.mj_data
+
+      self.assertEmpty(sim_h.mj_spec.assets)
+      self.assertGreater(mh.ntex, md.ntex)
+      self.assertEqual(
+          (mh.nbody, mh.nq, mh.nv, mh.nu, mh.neq, mh.nflex),
+          (md.nbody, md.nq, md.nv, md.nu, md.neq, md.nflex),
+      )
+      np.testing.assert_array_equal(mh.body_mass, md.body_mass)
+      np.testing.assert_array_equal(mh.qpos0, md.qpos0)
+
+      default_geoms = {
+          mujoco.mj_id2name(md, mujoco.mjtObj.mjOBJ_GEOM, i)
+          for i in range(int(md.ngeom))
+      }
+      extra = 0
+      for i in range(int(mh.ngeom)):
+        name = mujoco.mj_id2name(mh, mujoco.mjtObj.mjOBJ_GEOM, i)
+        if name and name not in default_geoms:
+          extra += 1
+          self.assertEqual(
+              (
+                  int(mh.geom_contype[i]),
+                  int(mh.geom_conaffinity[i]),
+                  int(mh.geom_bodyid[i]),
+              ),
+              (0, 0, 0),
+              name,
+          )
+          self.assertIn(int(mh.geom_group[i]), (0, 1, 2), name)
+      self.assertGreater(extra, 0)
+      self.assertEqual(extra, int(mh.ngeom) - int(md.ngeom))
+
+      # Viewer texture-passthrough compilation keeps embedded textures intact.
+      viewer_spec = sim_h.mj_spec.copy()
+      viewer_spec.compiler.passthrough |= (
+          mujoco.mjtPassthrough.mjPASSTHROUGH_TEXTURES
+      )
+      self.assertTrue(np.all(np.asarray(viewer_spec.compile().tex_width) > 0))
+
+      np.testing.assert_array_equal(dh.qpos, dd.qpos)
+      for _ in range(50):
+        mujoco.mj_step(md, dd)
+        mujoco.mj_step(mh, dh)
+      np.testing.assert_array_equal(dh.qpos, dd.qpos)
+      np.testing.assert_array_equal(dh.qvel, dd.qvel)
+      self.assertEmpty(scene_mod.collect_warning_counts(dh))
+    finally:
+      env_d.close()
+      env_h.close()
 
   @parameterized.named_parameters(
       ("tapered_meshes", cfg_mod.FixtureSpec(kind="tapered_m_top"), True),

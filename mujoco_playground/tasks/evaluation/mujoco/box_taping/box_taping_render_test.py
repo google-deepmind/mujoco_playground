@@ -29,12 +29,13 @@ def setUpModule() -> None:
 
 class BoxTapingRenderTest(parameterized.TestCase):
 
-  @parameterized.named_parameters(("easy", "easy"), ("hard", "hard"))
-  def test_scene_cameras_render_non_constant_rgb(
-      self, preset: cfg_mod.DifficultyPreset
-  ) -> None:
+  def _render_all_cameras(
+      self,
+      preset: cfg_mod.DifficultyPreset,
+      theme: cfg_mod.VisualTheme,
+  ) -> dict[str, np.ndarray]:
     env_cfg = evals_mod.make_eval(
-        preset, include_cameras=True, image_size=(160, 120)
+        preset, theme=theme, include_cameras=True, image_size=(160, 120)
     )
     env = flat_scene.build_env(env_cfg)
     try:
@@ -44,13 +45,28 @@ class BoxTapingRenderTest(parameterized.TestCase):
       self.assertNotEmpty(cam_keys)
       self.assertIn("left/wrist_cam_rgb", cam_keys)
       self.assertIn("right/wrist_cam_rgb", cam_keys)
+      frames: dict[str, np.ndarray] = {}
       for key in cam_keys:
-        frame = obs[key].detach().cpu().numpy()
+        frame = obs[key].detach().cpu().numpy().copy()
         self.assertEqual(frame.shape, (1, 120, 160, 3), key)
         self.assertEqual(frame.dtype, np.uint8, key)
         self.assertGreater(int(frame.max()), int(frame.min()), key)
+        frames[key] = frame
+      return frames
     finally:
       env.close()
+
+  @parameterized.named_parameters(("easy", "easy"), ("hard", "hard"))
+  def test_scene_cameras_render_non_constant_rgb(
+      self, preset: cfg_mod.DifficultyPreset
+  ) -> None:
+    default_frames = self._render_all_cameras(preset, "default")
+    holiday_frames = self._render_all_cameras(preset, "holiday")
+    self.assertEqual(set(default_frames), set(holiday_frames))
+    for key in ("overview_iso_rgb", "seam_overhead_rgb", "holster_close_rgb"):
+      self.assertFalse(
+          np.array_equal(default_frames[key], holiday_frames[key]), key
+      )
 
 
 if __name__ == "__main__":
