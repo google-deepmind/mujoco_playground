@@ -16,6 +16,10 @@
 
 # pylint: disable=unused-import,useless-import-alias
 
+from mujoco_playground._src.evaluation.composition import compose as compose
+from mujoco_playground._src.evaluation.composition import EmbodimentFn as EmbodimentFn
+from mujoco_playground._src.evaluation.composition import SceneFn as SceneFn
+from mujoco_playground._src.evaluation.composition import TaskFn as TaskFn
 from mujoco_playground._src.evaluation.evaluation import add_eval_metrics as add_eval_metrics
 from mujoco_playground._src.evaluation.evaluation import build_env as build_env
 from mujoco_playground._src.evaluation.evaluation import ConfigFn as ConfigFn
