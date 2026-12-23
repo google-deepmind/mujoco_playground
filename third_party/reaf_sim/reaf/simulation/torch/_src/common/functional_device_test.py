@@ -14,6 +14,8 @@
 
 """Tests for MeasurementDevice."""
 
+import types as py_types
+
 from absl.testing import absltest
 import mujoco
 from reaf.simulation.torch._src.builders.flat_scene import config
@@ -86,6 +88,33 @@ class MeasurementDeviceTest(absltest.TestCase):
         torch.tensor([[2.0, 6.0, 12.0]]),
         check_dtype=False,
     )
+
+  def test_initialize_moves_nested_tensor_params_without_mutating_term(self):
+    seen_devices = []
+
+    def check_device(model, data, *, scales: list[torch.Tensor]):
+      del model, data
+      seen_devices.extend(s.device.type for s in scales)
+      return torch.empty((1, 2), device=scales[0].device)
+
+    cpu_scale = torch.tensor([1.0, 2.0])
+    term = config.Term(check_device, scales=[cpu_scale])
+    params_before = term.params
+    dev = functional_device.MeasurementDevice(
+        name="state", measurements={"m": term}
+    )
+
+    meta_sim = py_types.SimpleNamespace(
+        xpu_device="meta", model=None, data=None
+    )
+    dev.initialize(meta_sim)  # pyrefly: ignore[bad-argument-type]
+    dev.get_measurements(meta_sim)  # pyrefly: ignore[bad-argument-type]
+
+    self.assertEqual(seen_devices, ["meta", "meta"])
+    self.assertEqual(dev.substep_measurements_spec()["state/m"].shape, (2,))
+    self.assertIs(term.params, params_before)
+    self.assertIs(term.params["scales"][0], cpu_scale)
+    self.assertEqual(term.params["scales"][0].device.type, "cpu")
 
 
 if __name__ == "__main__":

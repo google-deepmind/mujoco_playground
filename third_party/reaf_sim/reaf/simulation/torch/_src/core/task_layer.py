@@ -122,13 +122,13 @@ class TaskLayer:
         + list(commands_processors)
         + list(termination_checkers)
         + list(features_observers)
-        + [reward_provider]
+        + [self._reward_provider, self._discount_provider]
     )
 
     for c in all_components:
       name_attr = getattr(c, "name", None)
-      if name_attr:
-        name = name_attr() if callable(name_attr) else name_attr
+      name = name_attr() if callable(name_attr) else name_attr
+      if name:
         self._components_by_name[name] = c
 
   def commands_spec(

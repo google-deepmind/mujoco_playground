@@ -17,7 +17,15 @@
 from collections.abc import Mapping
 from typing import overload
 
+from gdm_robotics.interfaces import types as gdmr_types
 import torch
+
+
+def move_tensors_to_device[T](value: T, device: torch.device | str) -> T:
+  """Recursively moves `torch.Tensor` leaves in PyTree `value` to `device`."""
+  return gdmr_types.tree_map(
+      lambda v: v.to(device) if isinstance(v, torch.Tensor) else v, value
+  )
 
 
 @overload

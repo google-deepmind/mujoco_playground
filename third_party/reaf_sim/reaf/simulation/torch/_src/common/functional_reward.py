@@ -20,6 +20,7 @@ from typing import TypedDict
 
 from dm_env import specs
 from reaf.simulation.torch._src.common import curriculum
+from reaf.simulation.torch._src.common import tensors
 from reaf.simulation.torch._src.core import reward_provider
 from reaf.simulation.torch._src.core import types
 from reaf.simulation.torch._src.core.types import RewardTerm
@@ -51,15 +52,22 @@ class FunctionalRewardProvider(reward_provider.RewardProvider):
 
     Args:
       name: Provider name.
-      terms: Dict mapping term names to RewardTerm objects with weight field.
+      terms: Non-empty dict mapping term names to RewardTerm objects with weight
+        field. Use ZeroRewardProvider for zero rewards.
       required_keys: Measurement keys required by the reward functions.
     """
     super().__init__()
+    if not terms:
+      raise ValueError(
+          "FunctionalRewardProvider requires at least one reward term; use"
+          " ZeroRewardProvider for zero rewards."
+      )
     self._name = name
-    self._terms = terms
+    self._terms = dict(terms)
     self._term_names = list(terms.keys())
     self._required_keys = frozenset(required_keys)
     self._weights: torch.Tensor | None = None
+    self._term_params: dict[str, dict[str, object]] = {}
     self._weight_curricula: list[tuple[int, float, curriculum.Stages]] = []
     self._param_curricula: dict[str, dict[str, curriculum.Stages]] = {}
     self._dtype: torch.dtype | None = None
@@ -68,9 +76,14 @@ class FunctionalRewardProvider(reward_provider.RewardProvider):
   def initialize(
       self, device: torch.device, dtype: torch.dtype, dt: float = 1.0
   ) -> None:
-    """Initialize weight tensor on device. Call before compute_reward."""
+    """Initialize weights and device-resident params before compute_reward."""
     weights = [self._terms[n].weight for n in self._term_names]
     self._weights = torch.tensor(weights, device=device, dtype=dtype)
+    # Copy and move tensor parameters without mutating the caller's config.
+    self._term_params = {
+        n: tensors.move_tensors_to_device(self._terms[n].params, device)
+        for n in self._term_names
+    }
     self._weight_curricula = [
         (i, self._terms[n].weight, self._terms[n].curricula["weight"])
         for i, n in enumerate(self._term_names)
@@ -112,7 +125,7 @@ class FunctionalRewardProvider(reward_provider.RewardProvider):
     components = []
     for n in self._term_names:
       term = self._terms[n]
-      params = term.params
+      params: Mapping[str, object] = self._term_params[n]
       if n in self._param_curricula:
         params = curriculum.resolve_params(
             params,
@@ -169,12 +182,17 @@ class PassthroughRewardProvider(reward_provider.RewardProvider):
     self._name = name
     self._term = term
     self._required_keys = frozenset(required_keys)
+    self._term_params: dict[str, object] = {}
     self._dtype: torch.dtype | None = None
 
   def initialize(
       self, device: torch.device, dtype: torch.dtype, dt: float = 1.0
   ) -> None:
-    """Store dtype for reward_spec. Device and dt are unused."""
+    """Store dtype and move term tensor parameters to device; dt is unused."""
+    del dt
+    self._term_params = tensors.move_tensors_to_device(
+        self._term.params, device
+    )
     self._dtype = dtype
 
   @property
@@ -197,7 +215,7 @@ class PassthroughRewardProvider(reward_provider.RewardProvider):
     """Returns the term's reward value directly."""
     if self._dtype is None:
       raise RuntimeError("Must call initialize() before compute_reward().")
-    reward = self._term.func(required_features, **self._term.params)
+    reward = self._term.func(required_features, **self._term_params)
     return torch.nan_to_num(reward, nan=0.0, posinf=0.0, neginf=0.0)
 
   def reset(self, env_mask: torch.Tensor | None = None) -> None:

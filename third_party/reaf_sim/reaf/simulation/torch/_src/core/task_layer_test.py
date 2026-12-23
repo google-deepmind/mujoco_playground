@@ -22,6 +22,7 @@ from absl.testing import parameterized
 from gdm_robotics.interfaces import types as gdmr_types
 import numpy as np
 from reaf.core import commands_processor as core_commands_processor
+from reaf.simulation.torch._src.core import discount_provider as torch_discount_provider
 from reaf.simulation.torch._src.core import feature_producer as feature_producer_module
 from reaf.simulation.torch._src.core import task_layer as task_layer_module
 from reaf.simulation.torch._src.core import termination_checker as core_termination_checker
@@ -195,6 +196,42 @@ class TaskLayerValidateSpecTest(parameterized.TestCase):
     self.assertEqual(out.data_ptr(), buf_ptr)
     self.assertEqual(layer._termination_buffer.data_ptr(), buf_ptr)
     torch.testing.assert_close(out, expected)
+
+  def test_default_providers_registered_by_name(self):
+    layer = _task_layer()
+    self.assertTrue(layer.has_component("zero_reward"))
+    provider = layer.get_component_by_name("zero_reward")
+    self.assertEqual(provider.name(), "zero_reward")
+    self.assertTrue(layer.has_component("default_discount"))
+    self.assertEqual(
+        layer.get_component_by_name("default_discount").name(),
+        "default_discount",
+    )
+
+    custom_discount = mock.create_autospec(
+        torch_discount_provider.DiscountProvider, instance=True
+    )
+    custom_discount.name.return_value = "custom_discount"
+    empty_name = mock.create_autospec(
+        core_termination_checker.TerminationChecker, instance=True
+    )
+    empty_name.name.return_value = ""
+    none_name = mock.create_autospec(
+        core_termination_checker.TerminationChecker, instance=True
+    )
+    none_name.name.return_value = None
+    custom_layer = task_layer_module.TaskLayer(
+        commands_processors=(),
+        features_producers=(),
+        termination_checkers=(empty_name, none_name),
+        discount_provider=custom_discount,
+        xpu_device="cpu",
+    )
+    self.assertIs(
+        custom_layer.get_component_by_name("custom_discount"), custom_discount
+    )
+    self.assertFalse(custom_layer.has_component(""))
+    self.assertNotIn(None, custom_layer._components_by_name)
 
 
 if __name__ == "__main__":

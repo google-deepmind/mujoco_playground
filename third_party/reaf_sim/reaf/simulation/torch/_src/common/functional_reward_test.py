@@ -15,6 +15,7 @@
 """Tests for FunctionalRewardProvider."""
 
 from absl.testing import absltest
+from absl.testing import parameterized
 import numpy as np
 from reaf.simulation.torch._src.builders.flat_scene.config import Reward
 from reaf.simulation.torch._src.builders.flat_scene.config import Term
@@ -23,7 +24,7 @@ from reaf.simulation.torch._src.common import functional_reward
 import torch
 
 
-class FunctionalRewardProviderTest(absltest.TestCase):
+class FunctionalRewardProviderTest(parameterized.TestCase):
 
   def test_weighted_sum(self):
     provider = functional_reward.FunctionalRewardProvider(
@@ -238,6 +239,53 @@ class FunctionalRewardProviderTest(absltest.TestCase):
         {"x": torch.tensor([float("nan"), float("inf"), float("-inf"), 2.5])}
     )
     torch.testing.assert_close(result, torch.tensor([0.0, 0.0, 0.0, 2.5]))
+
+  def test_empty_terms_raises_value_error(self):
+    with self.assertRaisesRegex(ValueError, "at least one reward term"):
+      functional_reward.FunctionalRewardProvider(
+          name="empty", terms={}, required_keys=[]
+      )
+
+  @parameterized.named_parameters(
+      dict(
+          testcase_name="functional",
+          make_term=lambda fn, scale: Reward(fn, weight=1.0, scale=scale),
+          make_provider=lambda term: functional_reward.FunctionalRewardProvider(
+              name="test", terms={"r": term}, required_keys=["x"]
+          ),
+      ),
+      dict(
+          testcase_name="passthrough",
+          make_term=lambda fn, scale: Term(fn, scale=scale),
+          make_provider=lambda term: (
+              functional_reward.PassthroughRewardProvider(
+                  name="pt", term=term, required_keys=["x"]
+              )
+          ),
+      ),
+  )
+  def test_initialize_moves_tensor_params_without_mutating_caller_terms(
+      self, make_term, make_provider
+  ):
+    seen_devices = []
+
+    def check_device(m, scale: torch.Tensor) -> torch.Tensor:
+      seen_devices.append(scale.device.type)
+      return m["x"] * scale
+
+    cpu_scale = torch.tensor([2.0, 3.0])
+    term = make_term(check_device, cpu_scale)
+    params_before = term.params
+    provider = make_provider(term)
+    provider.initialize(
+        device=torch.device("meta"), dtype=torch.float32, dt=1.0
+    )
+    provider.compute_reward({"x": torch.empty((2,), device="meta")})
+
+    self.assertEqual(seen_devices, ["meta"])
+    self.assertIs(term.params, params_before)
+    self.assertIs(term.params["scale"], cpu_scale)
+    self.assertEqual(term.params["scale"].device.type, "cpu")
 
 
 if __name__ == "__main__":

@@ -87,6 +87,36 @@ class FunctionalTerminationCheckerTest(absltest.TestCase):
     )
     self.assertEqual(after.tolist(), [N, T, N])
 
+  def test_empty_terms_returns_do_not_terminate(self):
+    checker = functional_termination.FunctionalTerminationChecker(
+        name="empty", terms=[], required_keys=[]
+    )
+    checker.initialize(nworld=3, device=torch.device("cpu"))
+    self.assertEqual(checker.check_termination({}).tolist(), [N, N, N])
+
+  def test_initialize_moves_tensor_params_without_mutating_terms(self):
+    seen_devices = []
+
+    def check_device(m, limit: torch.Tensor) -> torch.Tensor:
+      seen_devices.append(limit.device.type)
+      return torch.where(m["x"] > limit, T, N)
+
+    cpu_limit = torch.tensor([0.5, 0.5])
+    term = Term(check_device, limit=cpu_limit)
+    params_before = term.params
+    checker = functional_termination.FunctionalTerminationChecker(
+        name="test", terms=[term], required_keys=["x"]
+    )
+    checker.initialize(nworld=2, device=torch.device("meta"))
+    # Later caller curriculum edits must not leak into the initialized checker.
+    term.curriculum(limit=curriculum.Stages([(0, 1.0)]))
+    checker.check_termination({"x": torch.empty((2,), device="meta")})
+
+    self.assertEqual(seen_devices, ["meta"])
+    self.assertIs(term.params, params_before)
+    self.assertIs(term.params["limit"], cpu_limit)
+    self.assertEqual(term.params["limit"].device.type, "cpu")
+
 
 if __name__ == "__main__":
   absltest.main()

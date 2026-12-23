@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from collections.abc import Sequence
 import copy
 import dataclasses
+import functools
 import inspect
 from typing import Any
 
@@ -88,13 +89,20 @@ def _instantiate_component(
   return component_type(**params)
 
 
-def _move_tensors_to_device(
-    params: dict[str, Any], device: str
-) -> dict[str, Any]:
-  """Recursively move torch tensors in params dict to device."""
-  return gdmr_types.tree_map(
-      lambda v: v.to(device) if isinstance(v, torch.Tensor) else v, params
-  )
+def _move_config_tensors_to_device[T](value: T, device: str) -> T:
+  """Moves PyTree tensor leaves (and `Term.params`) without mutating configs."""
+
+  def _move_leaf(v: object) -> object:
+    if isinstance(v, torch.Tensor):
+      return v.to(device)
+    if isinstance(v, config.Term):
+      copied = copy.copy(v)
+      copied.params = _move_config_tensors_to_device(v.params, device)
+      copied.curricula = dict(v.curricula)
+      return copied
+    return v
+
+  return gdmr_types.tree_map(_move_leaf, value)
 
 
 def _to_float32(v):
@@ -108,16 +116,15 @@ def _wrap_method_for_float32(obj, method_name: str, cast_output: bool = False):
   """Wrap a method to cast inputs (and optionally outputs) to float32."""
   original = getattr(obj, method_name)
 
-  if cast_output:
-    wrapped = lambda features: gdmr_types.tree_map(
-        _to_float32, original(features)
+  @functools.wraps(original)
+  def _wrapped(*args, **kwargs):
+    result = original(
+        *gdmr_types.tree_map(_to_float32, args),
+        **gdmr_types.tree_map(_to_float32, kwargs),
     )
-  else:
-    wrapped = lambda features: original(
-        gdmr_types.tree_map(_to_float32, features)
-    )
+    return gdmr_types.tree_map(_to_float32, result) if cast_output else result
 
-  setattr(obj, method_name, wrapped)
+  setattr(obj, method_name, _wrapped)
   return obj
 
 
@@ -347,63 +354,36 @@ def build_task_layer(
   impl = types.Impl(env_config.sim.impl)
 
   termination_terms = list(env_config.task_layer.terminations.values())
-  for term in env_config.task_layer.rewards.values():
-    term.params = _move_tensors_to_device(term.params, xpu_device)
   for name, term in env_config.task_layer.metrics.items():
     if term.curricula:
       raise ValueError(
           f"Metric {name!r} does not support curriculum schedules."
       )
-    term.params = _move_tensors_to_device(term.params, xpu_device)
-  for term in termination_terms:
-    term.params = _move_tensors_to_device(term.params, xpu_device)
-  for component in env_config.task_layer.termination_checkers.values():
-    component.runtime_params = _move_tensors_to_device(
-        component.runtime_params, xpu_device
-    )
-  for component in env_config.task_layer.command_processors.values():
-    component.runtime_params = _move_tensors_to_device(
-        component.runtime_params, xpu_device
-    )
-  for component in env_config.task_layer.command_feature_producers.values():
-    component.runtime_params = _move_tensors_to_device(
-        component.runtime_params, xpu_device
-    )
 
   # Commands and features, can be shared between real and sim.
+  def _build_component(c: config.Component, name: str | None = None):
+    return _instantiate_component(
+        c.component_type,
+        _move_config_tensors_to_device(c.runtime_params, xpu_device),
+        nworld=nworld,
+        xpu_device=xpu_device,
+        name=name,
+    )
+
   command_processors = []
   feature_producers = []
   for name, c in env_config.task_layer.command_feature_producers.items():
-    instance = _instantiate_component(
-        c.component_type,
-        c.runtime_params,
-        nworld=nworld,
-        xpu_device=xpu_device,
-        name=name,
-    )
+    instance = _build_component(c, name)
     command_processors.append(instance)
     feature_producers.append(instance)
-  for name, c in env_config.task_layer.command_processors.items():
-    command_processors.append(
-        _instantiate_component(
-            c.component_type,
-            c.runtime_params,
-            nworld=nworld,
-            xpu_device=xpu_device,
-            name=name,
-        )
-    )
-  for name, c in env_config.task_layer.feature_producers.items():
-    producer = _instantiate_component(
-        c.component_type,
-        c.runtime_params,
-        nworld=nworld,
-        xpu_device=xpu_device,
-        name=name,
-    )
-    if impl == types.Impl.CPP:
-      _wrap_method_for_float32(producer, "produce_features", cast_output=True)
-    feature_producers.append(producer)
+  command_processors.extend(
+      _build_component(c, name)
+      for name, c in env_config.task_layer.command_processors.items()
+  )
+  feature_producers.extend(
+      _build_component(c, name)
+      for name, c in env_config.task_layer.feature_producers.items()
+  )
 
   termination_checkers = []
   if env_config.episode_length_secs is not None:
@@ -424,27 +404,18 @@ def build_task_layer(
     )
     checker.initialize(nworld=nworld, device=torch.device(xpu_device))
     termination_checkers.append(checker)  # pyrefly: ignore[bad-argument-type]
-  for name, c in env_config.task_layer.termination_checkers.items():
-    termination_checkers.append(
-        _instantiate_component(
-            c.component_type,
-            c.runtime_params,
-            nworld=nworld,
-            xpu_device=xpu_device,
-            name=name,
-        )
-    )
+  termination_checkers.extend(
+      _build_component(c, name)
+      for name, c in env_config.task_layer.termination_checkers.items()
+  )
+  if impl == types.Impl.CPP:
+    for checker in termination_checkers:
+      _wrap_method_for_float32(checker, "check_termination")
 
   # Rewards, can be shared between real and sim.
   reward_provider = None
   if env_config.task_layer.reward_provider is not None:
-    c = env_config.task_layer.reward_provider
-    reward_provider = _instantiate_component(
-        c.component_type,
-        c.runtime_params,
-        nworld=nworld,
-        xpu_device=xpu_device,
-    )
+    reward_provider = _build_component(env_config.task_layer.reward_provider)
   elif env_config.task_layer.rewards:
     reward_provider = functional_reward.FunctionalRewardProvider(
         name="rewards",
@@ -486,6 +457,12 @@ def build_task_layer(
       xpu_device=xpu_device,
       nworld=nworld,
   )
+  # Wrap after TaskLayer validates that producers derive from FeatureProducer.
+  if impl == types.Impl.CPP:
+    for producer in feature_producers:
+      _wrap_method_for_float32(producer, "on_step")
+      _wrap_method_for_float32(producer, "on_begin_stepping")
+      _wrap_method_for_float32(producer, "produce_features", cast_output=True)
   return task_layer
 
 
@@ -516,6 +493,8 @@ def build_env(
   )
 
   if impl == types.Impl.CPP:
+    _wrap_method_for_float32(observation_provider, "on_step")
+    _wrap_method_for_float32(observation_provider, "on_begin_stepping")
     _wrap_method_for_float32(
         observation_provider, "observations_from_features", cast_output=True
     )
@@ -524,7 +503,8 @@ def build_env(
   resetters = []
   for component in env_config.resetters.values():
     child = _instantiate_component(
-        component.component_type, component.runtime_params
+        component.component_type,
+        _move_config_tensors_to_device(component.runtime_params, xpu_device),
     )
     resetters.append(child)
   if env_config.nan_termination:

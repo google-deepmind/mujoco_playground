@@ -23,6 +23,7 @@ from gdm_robotics.interfaces import environment as gdmr_env
 import mujoco
 from reaf.core import termination_checker
 from reaf.simulation.torch._src.common import curriculum
+from reaf.simulation.torch._src.common import tensors
 from reaf.simulation.torch._src.core import clock
 from reaf.simulation.torch._src.core import environment as reaf_environment
 from reaf.simulation.torch._src.core import torch_wrapper
@@ -93,13 +94,26 @@ class DomainRandomizationResetter(reaf_environment.EnvironmentReset):
             "use trigger='reset'."
         )
       _validate_resetter_curricula(term.curricula)
-      entry = (term.func, params, term.curricula)
+      entry = (term.func, params, dict(term.curricula))
       if trigger == "startup":
         self._startup_terms.append(entry)
       elif trigger == "reset":
         self._reset_terms.append(entry)
       else:
         raise ValueError(f"Invalid domain randomization trigger: '{trigger}'")
+
+  def set_env(self, env: reaf_environment.Environment) -> None:
+    super().set_env(env)
+    # Copy and move param tensors without mutating caller Term configs.
+    for terms in (self._startup_terms, self._reset_terms):
+      terms[:] = [
+          (
+              func,
+              tensors.move_tensors_to_device(params, env.xpu_device),
+              curricula,
+          )
+          for func, params, curricula in terms
+      ]
 
   def on_startup(self) -> None:
     """Apply each randomization term to the model."""
@@ -210,8 +224,19 @@ class TerminationResetter(reaf_environment.EnvironmentReset):
 
   def __init__(self, terms: Sequence[types.Term]):
     self._terms = list(terms)
+    self._term_params: list[dict[str, object]] = []
+    self._term_curricula: list[dict[str, curriculum.Stages]] = []
     for term in self._terms:
       _validate_resetter_curricula(term.curricula)
+      self._term_curricula.append(dict(term.curricula))
+
+  def set_env(self, env: reaf_environment.Environment) -> None:
+    super().set_env(env)
+    # Copy and move tensor params without mutating caller Term configs.
+    self._term_params = [
+        tensors.move_tensors_to_device(term.params, env.xpu_device)
+        for term in self._terms
+    ]
 
   def on_reset(
       self,
@@ -230,11 +255,13 @@ class TerminationResetter(reaf_environment.EnvironmentReset):
         self._nworld, dtype=torch.bool, device=self._xpu_device
     )
     features = {clock.GLOBAL_STEP_KEY: device_layer.clock.global_step}
-    for term in self._terms:
+    for term, term_params, term_curricula in zip(
+        self._terms, self._term_params, self._term_curricula, strict=True
+    ):
       params = (
-          curriculum.resolve_params(term.params, term.curricula, features)
-          if term.curricula
-          else term.params
+          curriculum.resolve_params(term_params, term_curricula, features)
+          if term_curricula
+          else term_params
       )
       result = term.func(device_layer, **params)
       terminate = terminate | result

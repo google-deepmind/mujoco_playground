@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from dm_env import specs
 import numpy as np
 from reaf.simulation.torch._src.builders.flat_scene import config
+from reaf.simulation.torch._src.common import tensors
 from reaf.simulation.torch._src.core import device
 from reaf.simulation.torch._src.core import simulator as simulator_module
 from reaf.simulation.torch._src.core import types
@@ -45,6 +46,9 @@ class MeasurementDevice(device.Device):
         k: config.Term(v) if isinstance(v, Callable) else v
         for k, v in measurements.items()
     }
+    self._term_params: dict[str, dict[str, object]] = {
+        k: dict(term.params) for k, term in self._measurements.items()
+    }
     self._specs: dict[str, specs.Array] = {
         f"{name}/{k}": specs.Array(shape=term.output_shape, dtype=np.float32)
         for k, term in self._measurements.items()
@@ -64,17 +68,13 @@ class MeasurementDevice(device.Device):
 
   def initialize(self, simulator: simulator_module.Simulator) -> None:
     """Move tensor params to simulator device and infer missing output shapes."""
+    self._term_params = {
+        k: tensors.move_tensors_to_device(term.params, simulator.xpu_device)
+        for k, term in self._measurements.items()
+    }
     for k, term in self._measurements.items():
-      term.params = {
-          pk: (
-              pv.to(simulator.xpu_device)
-              if isinstance(pv, torch.Tensor)
-              else pv
-          )
-          for pk, pv in term.params.items()
-      }
       if term.output_shape is None:
-        out = term.func(simulator.model, simulator.data, **term.params)
+        out = term.func(simulator.model, simulator.data, **self._term_params[k])
         self._specs[f"{self._name}/{k}"] = specs.Array(
             shape=tuple(out.shape[1:]), dtype=np.float32
         )
@@ -89,7 +89,7 @@ class MeasurementDevice(device.Device):
     """Compute measurements by calling the provided functions."""
     return {
         f"{self._name}/{name}": term.func(
-            simulator.model, simulator.data, **term.params
+            simulator.model, simulator.data, **self._term_params[name]
         )
         for name, term in self._measurements.items()
     }

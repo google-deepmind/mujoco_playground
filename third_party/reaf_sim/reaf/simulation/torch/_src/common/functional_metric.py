@@ -18,6 +18,7 @@ from collections.abc import Callable
 from collections.abc import Mapping
 from typing import get_args
 
+from reaf.simulation.torch._src.common import tensors
 from reaf.simulation.torch._src.core import metric_provider
 from reaf.simulation.torch._src.core.types import MetricReduceMode
 from reaf.simulation.torch._src.core.types import MetricTerm
@@ -40,7 +41,11 @@ class FunctionalMetricProvider(metric_provider.MetricProvider):
         list[tuple[str, Callable[..., torch.Tensor], dict[str, object]]],
     ] = {"mean": [], "sum": [], "max": [], "last": []}
     for k, term in terms.items():
-      params = dict(term.params) if term.params else {}
+      params = (
+          tensors.move_tensors_to_device(term.params, xpu_device)
+          if term.params
+          else {}
+      )
       reduce_mode = term.reduce
       if reduce_mode not in by_mode:
         raise ValueError(

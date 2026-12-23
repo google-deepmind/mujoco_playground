@@ -388,6 +388,26 @@ class FunctionalMetricProviderTest(absltest.TestCase):
         per_world["mean_m"], torch.tensor([2.0, 6.0], device="cuda:0")
     )
 
+  def test_init_moves_tensor_params_without_mutating_terms(self) -> None:
+    seen_devices = []
+
+    def check_device(features, scale: torch.Tensor) -> torch.Tensor:
+      seen_devices.append(scale.device.type)
+      return features["x"] * scale
+
+    cpu_scale = torch.tensor([2.0, 3.0])
+    term = config.Metric(check_device, scale=cpu_scale, reduce="last")
+    params_before = term.params
+    provider = functional_metric.FunctionalMetricProvider(
+        terms={"m": term}, nworld=2, xpu_device="meta"
+    )
+    provider.update_metrics({"x": torch.empty((2,), device="meta")})
+
+    self.assertEqual(seen_devices, ["meta"])
+    self.assertIs(term.params, params_before)
+    self.assertIs(term.params["scale"], cpu_scale)
+    self.assertEqual(term.params["scale"].device.type, "cpu")
+
 
 if __name__ == "__main__":
   absltest.main()

@@ -117,6 +117,23 @@ class TensorsTest(absltest.TestCase):
     torch.testing.assert_close(out["x"], torch.tensor([[1.0, 1.0], [0.0, 0.0]]))
     torch.testing.assert_close(out["unbatched"], val["unbatched"])
 
+  def test_move_tensors_to_device_does_not_mutate_input(self):
+    t1 = torch.tensor([1.0, 2.0])
+    t2 = torch.tensor([3.0])
+    nested = {"a": t1, "b": [t2], "c": ("label", {"d": t1}), "n": 5}
+    moved = tensors.move_tensors_to_device(nested, "meta")
+
+    self.assertIsNot(moved, nested)
+    self.assertEqual(moved["a"].device.type, "meta")
+    self.assertEqual(moved["b"][0].device.type, "meta")
+    self.assertEqual(moved["n"], 5)
+    self.assertEqual(moved["c"][0], "label")
+    self.assertEqual(moved["c"][1]["d"].device.type, "meta")
+    # Original container and tensors remain on CPU.
+    self.assertEqual(nested["a"].device.type, "cpu")
+    self.assertEqual(nested["b"][0].device.type, "cpu")
+    self.assertEqual(nested["c"][1]["d"].device.type, "cpu")
+
 
 if __name__ == "__main__":
   absltest.main()

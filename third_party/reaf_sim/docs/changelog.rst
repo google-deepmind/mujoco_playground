@@ -13,6 +13,15 @@ Upcoming Version (not yet released)
 - Supported outer CUDA graph capture in :class:`~reaf.simulation.torch.Simulator` (inline ``mjw.*`` dispatch when
   ``wp.get_device(xpu_device).is_capturing`` is ``True``) and in-place ``TimeStep.step_type`` updates in
   :class:`~reaf.simulation.torch.Environment` across resets.
+- Stopped mutating caller configs (``Term.params`` and ``Component.runtime_params``) during device transfer,
+  snapshotted ``Term.curricula``, and moved tensor parameters (including nested ``Term.params``) across ``flat_scene``
+  task-layer components (including ``feature_producers`` and ``reward_provider``) and resetters, functional providers,
+  :class:`~reaf.simulation.torch.MeasurementDevice`, and term-based resetters.
+- Rejected empty term sets in :class:`~reaf.simulation.torch.FunctionalRewardProvider` (use
+  :class:`~reaf.simulation.torch.ZeroRewardProvider` instead), handled empty term sets cleanly in
+  :class:`~reaf.simulation.torch.FunctionalTerminationChecker`, registered resolved reward and discount
+  providers (default and custom) by name in :class:`~reaf.simulation.torch.TaskLayer`, and fixed ``Impl.CPP``
+  ``float32`` input casting across feature producers, observation lifecycle hooks, and termination checkers.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------

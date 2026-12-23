@@ -20,6 +20,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from gdm_robotics.interfaces import environment as gdmr_env
+from reaf.simulation.torch._src.common import tensors
 from reaf.simulation.torch._src.core import environment as reaf_environment
 from reaf.simulation.torch._src.core.types import Term
 import torch
@@ -79,6 +80,12 @@ class FunctionalEnvironmentReset(reaf_environment.EnvironmentReset):
   def set_env(self, env: "environment.Environment") -> None:
     super().set_env(env)
     self._device_layer = env.device_layer
+    # Copy and move param tensors without mutating caller Term configs.
+    for terms in (self._startup_terms, self._reset_terms):
+      terms[:] = [
+          (func, tensors.move_tensors_to_device(params, env.xpu_device))
+          for func, params in terms
+      ]
 
   def on_startup(self) -> None:
     """Call startup terms."""

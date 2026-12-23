@@ -14,6 +14,9 @@
 
 """Tests flat_scene build."""
 
+import inspect
+from unittest import mock
+
 from absl.testing import absltest
 import mujoco
 from reaf.simulation.torch._src.builders import config as builders_config
@@ -27,6 +30,7 @@ from reaf.simulation.torch._src.common import free_device
 from reaf.simulation.torch._src.common import noise
 from reaf.simulation.torch._src.common import processors
 from reaf.simulation.torch._src.core import environment
+from reaf.simulation.torch._src.core import feature_producer as fp_module
 from reaf.simulation.torch._src.core import mujoco_types
 import torch
 
@@ -351,6 +355,134 @@ class BuildTest(absltest.TestCase):
         )
     )
     self.assertTrue(env_grad._enable_grad)
+
+  def test_build_moves_tensors_without_mutating_configs(self):
+    received_kwargs = {}
+
+    def make_stub(name: str = "stub", **kwargs):
+      received_kwargs[name] = kwargs
+      stub = mock.create_autospec(fp_module.FeatureProducer, instance=True)
+      stub.name = name
+      return stub
+
+    cpu_tensor = torch.tensor([1.0, 2.0])
+    term = config.Term(
+        lambda features, gain: features["x"] * gain, gain=cpu_tensor
+    )
+    component = config.Component(
+        make_stub, scale=cpu_tensor, count=1, terms={"term": term}
+    )
+    reset_factory = mock.Mock(
+        return_value=mock.create_autospec(
+            environment.EnvironmentReset, instance=True
+        )
+    )
+    reset_component = config.Component(
+        reset_factory, scale=cpu_tensor, term=term
+    )
+    sim_cfg = builders_config.Sim(xpu_device="meta", impl="warp", nworld=2)
+    fake_device_layer = mock.Mock(
+        xpu_device="meta",
+        nworld=2,
+        sim=None,
+        commands_spec=mock.Mock(return_value={}),
+        measurements_spec=mock.Mock(return_value={}),
+    )
+    env_cfg = config.Environment(
+        mujoco.MjSpec(),
+        sim=sim_cfg,
+        task_layer=config.TaskLayer(feature_producers={"fp": component}),
+        resetters={"resetter": reset_component},
+        episode_length_secs=None,
+    )
+    with mock.patch.object(
+        build, "build_device_layer", return_value=fake_device_layer
+    ):
+      build.build_env(env_cfg)
+
+    fp_kwargs = received_kwargs["fp"]
+    reset_kwargs = reset_factory.call_args.kwargs
+    self.assertEqual(fp_kwargs["scale"].device.type, "meta")
+    self.assertEqual(fp_kwargs["count"], 1)
+    self.assertEqual(
+        fp_kwargs["terms"]["term"].params["gain"].device.type, "meta"
+    )
+    self.assertIsNot(fp_kwargs["terms"]["term"], term)
+    self.assertIsNot(fp_kwargs["terms"]["term"].curricula, term.curricula)
+    self.assertEqual(reset_kwargs["scale"].device.type, "meta")
+    self.assertEqual(reset_kwargs["term"].params["gain"].device.type, "meta")
+    self.assertIsNot(reset_kwargs["term"], term)
+    # Caller configs remain untouched on CPU.
+    self.assertIs(component.runtime_params["scale"], cpu_tensor)
+    self.assertIs(reset_component.runtime_params["scale"], cpu_tensor)
+    self.assertIs(term.params["gain"], cpu_tensor)
+
+  def test_build_wraps_cpp_hooks_for_float32(self):
+    seen_input_dtypes = []
+    seen_mask_dtypes = []
+
+    def record(required_features, env_mask=None):
+      seen_input_dtypes.append(required_features["x"].dtype)
+      if env_mask is not None:
+        seen_mask_dtypes.append(env_mask.dtype)
+      return {"x": required_features["x"].double()}
+
+    def make_stub(name: str = "stub", **_):
+      stub = mock.create_autospec(fp_module.FeatureProducer, instance=True)
+      stub.name = name
+      stub.on_begin_stepping = record
+      stub.on_step = record
+      stub.produce_features = record
+      stub.check_termination = record
+      return stub
+
+    sim_cfg = builders_config.Sim(xpu_device="meta", impl="cpp", nworld=2)
+    stub_comp = config.Component(make_stub)
+    raw_obs = config.Obs(lambda features: record(features)["x"]).configure(
+        output_shape=(1,)
+    )
+    fake_device_layer = mock.Mock(
+        xpu_device="meta",
+        nworld=2,
+        sim=None,
+        commands_spec=mock.Mock(return_value={}),
+        measurements_spec=mock.Mock(return_value={}),
+    )
+    env_cfg = config.Environment(
+        mujoco.MjSpec(),
+        sim=sim_cfg,
+        task_layer=config.TaskLayer(
+            feature_producers={"fp": stub_comp},
+            termination_checkers={"tc": stub_comp},
+        ),
+        observation_adapter={"group": config.ObsGroup(raw=raw_obs)},
+        episode_length_secs=None,
+    )
+    with mock.patch.object(
+        build, "build_device_layer", return_value=fake_device_layer
+    ):
+      env = build.build_env(env_cfg)
+
+    f64 = {"x": torch.empty((2, 1), dtype=torch.float64, device="meta")}
+    mask = torch.empty((2,), dtype=torch.bool, device="meta")
+    fp = env.task_layer.get_component_by_name("fp")
+    fp.on_begin_stepping(f64, mask)
+    self.assertEqual(fp.on_step(f64)["x"].dtype, torch.float64)
+    self.assertEqual(
+        fp.produce_features(required_features=f64)["x"].dtype, torch.float32
+    )
+    self.assertEqual(inspect.signature(fp.on_step), inspect.signature(record))
+    env.task_layer.get_component_by_name("tc").check_termination(f64)
+
+    obs_adapter = env._observation_space_adapter
+    obs_adapter.on_begin_stepping(f64, mask)
+    obs_adapter.on_step(f64)
+    self.assertEqual(
+        obs_adapter.observations_from_features(f64)["group"].dtype,
+        torch.float32,
+    )
+    self.assertEqual(seen_input_dtypes, [torch.float32] * 5)
+    self.assertEqual(seen_mask_dtypes, [torch.bool])
 
 
 class MakeDeploymentConfigTest(absltest.TestCase):

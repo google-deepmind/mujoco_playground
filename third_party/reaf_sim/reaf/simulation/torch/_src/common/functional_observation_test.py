@@ -804,6 +804,40 @@ class FunctionalObservationAdapterTest(absltest.TestCase):
     torch.testing.assert_close(obs2["rot6d"][1], obs0["rot6d"][1])
     self.assertFalse(torch.allclose(obs2["rot6d"][0], obs0["rot6d"][0]))
 
+  def test_init_moves_tensor_params_without_mutating_caller_term(self):
+    seen_devices = []
+
+    def check_device(features, weights: list[torch.Tensor]) -> torch.Tensor:
+      seen_devices.extend(w.device.type for w in weights)
+      return features["a"] * weights[0]
+
+    cpu_w = torch.tensor([1.0, 2.0, 3.0])
+    term = Obs(check_device, weights=[cpu_w]).configure(
+        output_shape=(3,), noise=noise.uniform(0.0, 0.0)
+    )
+    params_before = term.params
+    group = ObsGroup(terms={"t": term}, enable_noise=True)
+    observations = {"obs": group}
+    adapter = functional_observation.FunctionalObservationAdapter(
+        observations=observations,
+        xpu_device="meta",
+        nworld=2,
+    )
+    # Post-init mutations to caller dicts and Obs attributes do not affect the
+    # adapter.
+    term.output_shape = (99,)
+    group.terms["extra"] = Obs("a").configure(output_shape=(3,))
+    observations.clear()
+    meta_features = {"a": torch.empty((2, 3), device="meta")}
+    adapter.on_step(meta_features)
+    out = adapter.observations_from_features(meta_features)
+
+    self.assertEqual(out["obs"].shape, (2, 3))
+    self.assertEqual(seen_devices, ["meta"])
+    self.assertIs(term.params, params_before)
+    self.assertIs(term.params["weights"][0], cpu_w)
+    self.assertEqual(term.params["weights"][0].device.type, "cpu")
+
 
 if __name__ == "__main__":
   absltest.main()

@@ -15,7 +15,7 @@
 """FunctionalObservationAdapter that wraps callable functions."""
 
 from collections.abc import Mapping
-from typing import Any
+import copy
 
 from dm_env import specs
 import numpy as np
@@ -25,21 +25,6 @@ from reaf.simulation.torch._src.common import tensors
 from reaf.simulation.torch._src.core import observation_space_adapter
 from reaf.simulation.torch._src.core import types
 import torch
-
-
-def _move_tensors_to_device(
-    params: dict[str, Any], device: torch.device
-) -> dict[str, Any]:
-  """Recursively move torch tensors in params dict to device."""
-  result = {}
-  for k, v in params.items():
-    if isinstance(v, torch.Tensor):
-      result[k] = v.to(device)
-    elif isinstance(v, dict):
-      result[k] = _move_tensors_to_device(v, device)
-    else:
-      result[k] = v
-  return result
 
 
 class FunctionalObservationAdapter(
@@ -77,7 +62,15 @@ class FunctionalObservationAdapter(
       xpu_device: torch.device | str = "cpu",
       nworld: int = 1,
   ):
-    self._observations = observations
+    self._observations: dict[str, config.ObsGroup] = {
+        group_name: config.ObsGroup(
+            terms={
+                name: copy.copy(term) for name, term in term_group.terms.items()
+            },
+            enable_noise=term_group.enable_noise,
+        )
+        for group_name, term_group in observations.items()
+    }
     self._xpu_device = torch.device(xpu_device)
     self._nworld = nworld
 
@@ -97,11 +90,14 @@ class FunctionalObservationAdapter(
 
     self._specs = {}
 
-    for group_name, term_group in observations.items():
+    for group_name, term_group in self._observations.items():
       group_specs = {}
       for name, term in term_group.terms.items():
-        # Move parameters to device.
-        term.params = _move_tensors_to_device(term.params, self._xpu_device)
+        # Move tensor parameters on the shallow-copied Obs without mutating the
+        # caller's config.
+        term.params = tensors.move_tensors_to_device(
+            term.params, self._xpu_device
+        )
 
         scale = term.scale
         offset = term.offset

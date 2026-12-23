@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from collections.abc import Set
 
 from reaf.simulation.torch._src.common import curriculum
+from reaf.simulation.torch._src.common import tensors
 from reaf.simulation.torch._src.core import termination_checker
 from reaf.simulation.torch._src.core.types import Term
 import torch
@@ -46,10 +47,18 @@ class FunctionalTerminationChecker(termination_checker.TerminationChecker):
     self._name = name
     self._terms = list(terms)
     self._required_keys = frozenset(required_keys)
+    self._term_params: list[dict[str, object]] = []
+    self._term_curricula: list[dict[str, curriculum.Stages]] = []
     self._result_buffer: torch.Tensor | None = None
 
   def initialize(self, nworld: int, device: torch.device) -> None:
-    """Initialize result buffer. Call before check_termination."""
+    """Initialize result buffer and device-resident params."""
+    self._term_params = [
+        tensors.move_tensors_to_device(term.params, device)
+        for term in self._terms
+    ]
+    # Snapshot curricula so later caller `term.curriculum()` edits do not leak.
+    self._term_curricula = [dict(term.curricula) for term in self._terms]
     self._result_buffer = torch.full(
         (nworld,),
         TerminationResult.DO_NOT_TERMINATE,
@@ -69,12 +78,17 @@ class FunctionalTerminationChecker(termination_checker.TerminationChecker):
   ) -> torch.Tensor:
     """Run all check functions and combine results."""
     assert self._result_buffer is not None
+    if not self._terms:
+      self._result_buffer.fill_(TerminationResult.DO_NOT_TERMINATE)
+      return self._result_buffer
     results = []
-    for term in self._terms:
-      params = (
-          curriculum.resolve_params(term.params, term.curricula, features)
-          if term.curricula
-          else term.params
+    for term, term_params, term_curricula in zip(
+        self._terms, self._term_params, self._term_curricula, strict=True
+    ):
+      params: Mapping[str, object] = (
+          curriculum.resolve_params(term_params, term_curricula, features)
+          if term_curricula
+          else term_params
       )
       results.append(term.func(features, **params))
     torch.amax(

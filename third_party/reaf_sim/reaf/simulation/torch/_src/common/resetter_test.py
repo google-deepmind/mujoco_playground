@@ -11,6 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import types
 from typing import Literal
 
 from absl.testing import absltest
@@ -417,6 +418,90 @@ class DomainRandomizationResetterTest(absltest.TestCase):
       functional_reset.FunctionalEnvironmentReset([
           config.Term(lambda dc: None, type="invalid"),
       ])
+
+  def test_resetters_move_tensor_params_on_set_env_without_mutating_terms(self):
+    seen_devices = []
+
+    def dr_fn(model, spec, xpu_device, scale: torch.Tensor, env_mask=None):
+      del model, spec, xpu_device, env_mask
+      seen_devices.append(("dr", scale.device.type))
+
+    def term_fn(dl, limit: torch.Tensor):
+      del dl
+      seen_devices.append(("term", limit.device.type))
+      return torch.zeros((2,), dtype=torch.bool, device=limit.device)
+
+    def func_reset_fn(dc, env_mask=None, *, bias: torch.Tensor):
+      del dc, env_mask
+      seen_devices.append(("func", bias.device.type))
+
+    cpu_scale = torch.tensor([1.0])
+    cpu_limit = torch.tensor([2.0])
+    cpu_bias = torch.tensor([3.0])
+
+    dr_startup = config.Term(dr_fn, scale=cpu_scale, trigger="startup")
+    dr_reset = config.Term(dr_fn, scale=cpu_scale, trigger="reset")
+    term_term = config.Term(term_fn, limit=cpu_limit)
+    fr_startup = config.Term(func_reset_fn, type="startup", bias=cpu_bias)
+    fr_reset = config.Term(func_reset_fn, type="reset", bias=cpu_bias)
+
+    params_before = [
+        t.params
+        for t in (dr_startup, dr_reset, term_term, fr_startup, fr_reset)
+    ]
+
+    meta_env = types.SimpleNamespace(
+        xpu_device="meta",
+        nworld=2,
+        device_layer=types.SimpleNamespace(
+            clock=types.SimpleNamespace(
+                global_step=torch.empty((), device="meta")
+            ),
+            sim=types.SimpleNamespace(model=None, mj_spec=None),
+        ),
+    )
+    env_mask = torch.empty((2,), dtype=torch.bool, device="meta")
+
+    dr = resetter.DomainRandomizationResetter([dr_startup, dr_reset])
+    # Later caller curriculum edits must not leak into constructed resetters.
+    dr_reset.curriculum(scale=curriculum.Stages([(0, 2.0)], key="other"))
+    dr.set_env(meta_env)  # pyrefly: ignore[bad-argument-type]
+    dr.on_startup()
+    dr.on_reset(config=None, env_mask=env_mask)
+
+    tr = resetter.TerminationResetter([term_term])
+    term_term.curriculum(limit=curriculum.Stages([(0, 2.0)], key="other"))
+    tr.set_env(meta_env)  # pyrefly: ignore[bad-argument-type]
+    tr.check_termination()
+
+    fr = functional_reset.FunctionalEnvironmentReset([fr_startup, fr_reset])
+    fr.set_env(meta_env)  # pyrefly: ignore[bad-argument-type]
+    fr.on_startup()
+    fr.on_reset(config=None, env_mask=env_mask)  # pyrefly: ignore[bad-specialization]
+
+    self.assertEqual(
+        seen_devices,
+        [
+            ("dr", "meta"),
+            ("dr", "meta"),
+            ("term", "meta"),
+            ("func", "meta"),
+            ("func", "meta"),
+        ],
+    )
+    for (term, key), before in zip(
+        (
+            (dr_startup, "scale"),
+            (dr_reset, "scale"),
+            (term_term, "limit"),
+            (fr_startup, "bias"),
+            (fr_reset, "bias"),
+        ),
+        params_before,
+        strict=True,
+    ):
+      self.assertIs(term.params, before)
+      self.assertEqual(term.params[key].device.type, "cpu")
 
 
 class NanTerminationResetterTest(parameterized.TestCase):
