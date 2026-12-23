@@ -664,9 +664,11 @@ class ConfigTest(parameterized.TestCase):
       changes: dict[str, object],
       primary_change: dict[str, object],
   ):
-    with self.assertRaisesRegex(TypeError, "init=False"):
+    # Python 3.12 raises ValueError for init=False fields; 3.13+ raises
+    # TypeError.
+    with self.assertRaisesRegex((TypeError, ValueError), "init=False"):
       dataclasses.replace(obj, **changes)
-    with self.assertRaisesRegex(TypeError, "init=False"):
+    with self.assertRaisesRegex((TypeError, ValueError), "init=False"):
       dataclasses.replace(obj, **primary_change)
     with self.assertRaises(TypeError):
       dataclasses.replace(obj)
