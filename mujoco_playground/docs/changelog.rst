@@ -13,6 +13,9 @@ Upcoming Version
   under ``mujoco_playground.tasks.evaluation.mujoco.box_taping`` with a default dual-YAM (``yam_linear_4310``)
   embodiment, pure MuJoCo/NumPy scoring, and pre-settled keyframes.
 - Re-exported ``compose``, ``SceneFn``, ``EmbodimentFn``, and ``TaskFn`` from ``mujoco_playground.evaluation``.
+- Fixed ``csv_to_npz`` writing the base angular velocity to the free joint in the world frame instead of the base frame,
+  which gave wrong ``body_lin_vel_w`` and ``body_ang_vel_w`` for motions that roll or pitch the base. Regenerate
+  ``.npz`` files made with earlier versions.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------
