@@ -12,6 +12,8 @@ Upcoming Version
 - Added CPU IPC deformable cardboard box taping evaluation tasks (``box_taping/easy/dual_yam`` and ``box_taping/hard/dual_yam``)
   under ``mujoco_playground.tasks.evaluation.mujoco.box_taping`` with a default dual-YAM (``yam_linear_4310``)
   embodiment, pure MuJoCo/NumPy scoring, and pre-settled keyframes.
+- Fixed the SO-101 pick-cube deployment reporting a large joint velocity in the first observation after homing the real
+  robot, although the arm is at rest at the hover pose.
 - Re-exported ``compose``, ``SceneFn``, ``EmbodimentFn``, and ``TaskFn`` from ``mujoco_playground.evaluation``.
 
 Version 1.1.1 (December 16, 2026)
