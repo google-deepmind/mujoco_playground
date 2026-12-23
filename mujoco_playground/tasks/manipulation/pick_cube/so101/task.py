@@ -433,11 +433,17 @@ def so101_pick_cube_pixels_env(
                   mdp.obs_camera,
                   camera_key=sim_constant.WRIST_CAM_RGB,
                   downsample_size=(16, 16),
-                  pixel_noise_std=0.02,
-              ).configure(output_shape=(3, 16, 16))
+              ).configure(
+                  output_shape=(3, 16, 16),
+                  noise=noise.Noise(
+                      dist=noise.Gaussian(mean=0.0, std=0.02),
+                      op="add",
+                  ),
+                  clip={"min": 0.0, "max": 1.0},
+              )
           )
       },
-      enable_noise=False,
+      enable_noise=True,
   )
 
   visual_dr_terms = {

@@ -145,16 +145,27 @@ class PickCubeEnvTest(absltest.TestCase):
 
     # Both modes run the same deployment task layer, so the MDP the policy
     # sees has to be identical down to the shapes.
+    real_reset = real_env.reset()
     self.assertEqual(
-        observation_shapes(real_env.reset()),
+        observation_shapes(real_reset),
         observation_shapes(sim_env.reset()),
+    )
+    # Deployment disables observation noise, so a zero camera frame stays zero.
+    torch.testing.assert_close(
+        real_reset.observation["camera"],
+        torch.zeros_like(real_reset.observation["camera"]),
     )
     self.assertEqual(real_env.action_spec(), sim_env.action_spec())
 
     action = {"actions": torch.zeros(1, len(constant.JOINTS))}
+    real_step = real_env.step(action)
     self.assertEqual(
-        observation_shapes(real_env.step(action)),
+        observation_shapes(real_step),
         observation_shapes(sim_env.step(action)),
+    )
+    torch.testing.assert_close(
+        real_step.observation["camera"],
+        torch.zeros_like(real_step.observation["camera"]),
     )
 
   def test_torch_policy_action_scale(self):

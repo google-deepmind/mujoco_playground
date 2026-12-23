@@ -341,11 +341,17 @@ def yam_pick_mesh_pixels_env(
                   mdp.obs_camera,
                   camera_key=yam_sim.WRIST_CAM_RGB,
                   downsample_size=(64, 64),
-                  pixel_noise_std=0.02,
-              ).configure(output_shape=(3, 64, 64))
+              ).configure(
+                  output_shape=(3, 64, 64),
+                  noise=noise.Noise(
+                      dist=noise.Gaussian(mean=0.0, std=0.02),
+                      op="add",
+                  ),
+                  clip={"min": 0.0, "max": 1.0},
+              )
           )
       },
-      enable_noise=False,
+      enable_noise=True,
   )
 
   visual_dr_terms = {

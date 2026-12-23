@@ -67,7 +67,6 @@ def obs_camera(
     features,
     camera_key: str,
     downsample_size: tuple[int, int] | None = None,
-    pixel_noise_std: float = 0.0,
 ):
   """Camera observation normalized to [0, 1] in CHW format, optionally downsampled."""
   rgb = features[camera_key]  # (batch, H, W, C) uint8
@@ -79,9 +78,6 @@ def obs_camera(
     rgb = torch.nn.functional.interpolate(
         rgb, size=downsample_size, mode="area"  # pyrefly: ignore[bad-argument-type]
     )
-  if pixel_noise_std > 0.0:
-    noise = torch.randn_like(rgb) * pixel_noise_std
-    rgb = torch.clamp(rgb + noise, 0.0, 1.0)
   return rgb
 
 
