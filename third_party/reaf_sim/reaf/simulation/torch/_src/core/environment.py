@@ -350,12 +350,14 @@ class Environment(core_environment.Environment):
       env_mask: torch.Tensor,
   ) -> dm_env.TimeStep:
     """Resets the TimeStep `step_type`, `reward` and `discount`."""
+    step_type = self._last_timestep.step_type
+    step_type[:] = torch.where(
+        env_mask,
+        dm_env.StepType.FIRST,
+        step_type,
+    )
     return dm_env.TimeStep(
-        step_type=torch.where(
-            env_mask,
-            dm_env.StepType.FIRST,
-            self._last_timestep.step_type,
-        ),
+        step_type=step_type,
         reward=gdmr_types.tree_map(
             lambda z, r: tensors.masked_where(env_mask, z, r),
             self._zero_reward,

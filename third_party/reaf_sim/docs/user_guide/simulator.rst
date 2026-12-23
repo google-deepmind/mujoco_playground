@@ -110,6 +110,10 @@ Graph capture
 
 With ``Impl.WARP``, :class:`~reaf.simulation.torch.Simulator` captures ``step()``, ``forward()``,
 ``reset()``, and ``set_const()`` via ``wp.ScopedCapture`` and replays them with ``wp.capture_launch``.
+When an outer CUDA graph capture is already active (``wp.get_device(xpu_device).is_capturing`` is ``True``),
+those methods dispatch ``mjw.*`` inline on the active stream instead of launching nested Warp graphs.
+For external ``torch.cuda.CUDAGraph`` captures, enter ``wp.ScopedStream`` (matching the Torch capture stream) and
+``wp.ScopedCapture(..., external=True)`` so Warp attaches to the capture.
 Tensor attributes on ``sim.model`` and ``sim.data`` are read-only so device pointers remain fixed across graph replays.
 
 For full signature details, see :class:`reaf.simulation.torch.Simulator` in the :doc:`API reference <../api>`.

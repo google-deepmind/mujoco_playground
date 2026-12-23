@@ -1671,6 +1671,21 @@ class EnvironmentSetConstTest(parameterized.TestCase):
     # One forward at startup and one after reset.
     self.assertLen(forward_calls, 2)
 
+  def test_step_type_address_invariant_across_resets(self):
+    env = self._build_env(types.Impl.WARP, PendulumReset())
+    ts0 = env.reset()
+    ptr = ts0.step_type.data_ptr()
+    action = {"motor_ctrl": torch.zeros(1, device=env.xpu_device)}
+    ts1 = env.step(action)
+    self.assertEqual(ts1.step_type.data_ptr(), ptr)
+    ts2 = env.reset_with_options(
+        options=env.default_reset_options(),
+        env_mask=torch.tensor([True, False], device=env.xpu_device),
+    )
+    self.assertEqual(ts2.step_type.data_ptr(), ptr)
+    self.assertEqual(ts2.step_type[0].item(), dm_env.StepType.FIRST)
+    self.assertEqual(ts2.step_type[1].item(), dm_env.StepType.MID)
+
 
 class _LinearDeviceLayer:
   sim, nworld, xpu_device = None, 2, "cpu"

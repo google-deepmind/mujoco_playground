@@ -273,6 +273,60 @@ class SimulatorTest(parameterized.TestCase):
     sim.model.body_mass[:, 1] = 6.0
     self.assertEqual(sim.set_const(), torch_wrapper.SetConstLevel.FIXED)
 
+  def test_outer_cuda_graph_capture_runs_inline(self):
+    if not torch.cuda.is_available():
+      self.skipTest("CUDA is not available")
+    spec = mujoco.MjSpec.from_string(_TEST_XML)
+    sim = simulator.Simulator(
+        mj_spec=spec,
+        nworld=2,
+        xpu_device="cuda:0",
+        impl=types.Impl.WARP,
+        set_const_level_override={
+            "body_mass": torch_wrapper.SetConstLevel.FIXED
+        },
+    )
+    # Pre-tile body_mass outside capture.
+    _ = sim.model.body_mass
+    mask = torch.tensor([True, False], dtype=torch.bool, device="cuda:0")
+    mass_val = torch.tensor([3.0, 4.0], dtype=torch.float32, device="cuda:0")
+    stream = torch.cuda.Stream(device="cuda:0")
+    wp_dev = simulator.wp.get_device("cuda:0")
+    wp_stream = simulator.wp.stream_from_torch(stream)
+
+    def body():
+      sim.reset(mask)
+      sim.model.body_mass[:, 1] = mass_val
+      sim.set_const()
+      sim.forward()
+      sim.step()
+
+    # Warm up on the capture stream so Warp kernels are compiled.
+    stream.wait_stream(torch.cuda.current_stream("cuda:0"))
+    with torch.cuda.stream(stream), simulator.wp.ScopedStream(wp_stream):
+      body()
+    torch.cuda.current_stream("cuda:0").wait_stream(stream)
+
+    graph = torch.cuda.CUDAGraph()
+    with (
+        torch.cuda.stream(stream),
+        simulator.wp.ScopedStream(wp_stream),
+        torch.cuda.graph(graph, stream=stream),
+        simulator.wp.ScopedCapture(
+            device=wp_dev, stream=wp_stream, external=True
+        ),
+    ):
+      body()
+    torch.cuda.current_stream("cuda:0").wait_stream(stream)
+
+    mass_val.copy_(torch.tensor([5.0, 6.0], device="cuda:0"))
+    graph.replay()
+    torch.cuda.synchronize("cuda:0")
+    torch.testing.assert_close(
+        sim.model.body_subtreemass[:, 1].clone(),
+        torch.tensor([5.0, 6.0], device="cuda:0"),
+    )
+
 
 if __name__ == "__main__":
   absltest.main()

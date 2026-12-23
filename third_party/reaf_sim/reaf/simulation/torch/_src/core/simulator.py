@@ -102,6 +102,7 @@ class Simulator(protocols.Simulator):
 
     if impl == types.Impl.WARP:
       wp.init()
+      self._wp_device = wp.get_device(self._xpu_device)
       self._reset_bool = torch.zeros(
           self._nworld, dtype=torch.bool, device=self._xpu_device
       )
@@ -237,9 +238,12 @@ class Simulator(protocols.Simulator):
     if self._impl == types.Impl.CPP:
       mujoco.mj_forward(self._model, self._data)
     elif self._impl == types.Impl.WARP:
-      self._maybe_capture_graphs()
       with wp.ScopedDevice(self._xpu_device):
-        wp.capture_launch(self._graph_captures["forward"])
+        if self._wp_device.is_capturing:
+          mjw.forward(self._model, self._data)
+        else:
+          self._maybe_capture_graphs()
+          wp.capture_launch(self._graph_captures["forward"])
 
   def reset(self, env_mask: Optional[torch.Tensor] = None) -> None:
     """Resets simulation data for specified environments."""
@@ -248,14 +252,17 @@ class Simulator(protocols.Simulator):
     if self._impl == types.Impl.CPP:
       mujoco.mj_resetData(self._model, self._data)
     else:
-      self._maybe_capture_graphs()
       if env_mask is None:
         self._reset_bool[:] = True
       else:
         self._reset_bool[:] = env_mask
       assert self._reset_bool.data_ptr() == self._reset_wp_array.ptr
       with wp.ScopedDevice(self._xpu_device):
-        wp.capture_launch(self._graph_captures["reset_data"])
+        if self._wp_device.is_capturing:
+          mjw.reset_data(self._model, self._data, self._reset_wp_array)
+        else:
+          self._maybe_capture_graphs()
+          wp.capture_launch(self._graph_captures["reset_data"])
 
     self._clock.reset(env_mask)
 
@@ -265,9 +272,12 @@ class Simulator(protocols.Simulator):
     if self._impl == types.Impl.CPP:
       mujoco.mj_step(self._model, self._data)
     elif self._impl == types.Impl.WARP:
-      self._maybe_capture_graphs()
       with wp.ScopedDevice(self._xpu_device):
-        wp.capture_launch(self._graph_captures["step"])
+        if self._wp_device.is_capturing:
+          mjw.step(self._model, self._data)
+        else:
+          self._maybe_capture_graphs()
+          wp.capture_launch(self._graph_captures["step"])
 
     self._clock.tick_substep()
 
@@ -333,7 +343,10 @@ class Simulator(protocols.Simulator):
       mujoco.mj_setConst(self._model, self._data)
       self._data.qpos[:] = qpos
       return level
-    self._maybe_capture_set_const_graph(level)
     with wp.ScopedDevice(self._xpu_device):
-      wp.capture_launch(self._set_const_graph_captures[level])
+      if self._wp_device.is_capturing:
+        mjw.set_const(self._model, self._data, groups=int(level), restore=False)
+      else:
+        self._maybe_capture_set_const_graph(level)
+        wp.capture_launch(self._set_const_graph_captures[level])
     return level

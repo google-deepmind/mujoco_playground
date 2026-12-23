@@ -10,6 +10,10 @@ Upcoming Version (not yet released)
    - Removed deprecated ``get_substep_measurements`` and ``process_substep_measurements`` from
      :class:`~reaf.simulation.torch.Device` and :class:`~reaf.simulation.torch.SubstepMeasurementsProcessor`.
 
+- Supported outer CUDA graph capture in :class:`~reaf.simulation.torch.Simulator` (inline ``mjw.*`` dispatch when
+  ``wp.get_device(xpu_device).is_capturing`` is ``True``) and in-place ``TimeStep.step_type`` updates in
+  :class:`~reaf.simulation.torch.Environment` across resets.
+
 Version 1.1.1 (December 16, 2026)
 ---------------------------------
 
