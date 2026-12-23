@@ -601,6 +601,31 @@ class RuntimeTest(parameterized.TestCase):
           rtol=1e-5,
       )
 
+  def test_joint_acc_measurement(self) -> None:
+    xml = """
+    <mujoco>
+      <worldbody>
+        <body>
+          <joint name="j0" type="hinge" axis="0 1 0"/>
+          <geom size="0.1" mass="1"/>
+        </body>
+      </worldbody>
+      <actuator>
+        <motor name="m0" joint="j0"/>
+      </actuator>
+    </mujoco>
+    """
+    dev, sim = self._make_sim_with_actuator(
+        xml, types.Impl.CPP, ["m0"], measurements=["joint_acc"], nworld=1
+    )
+    self.assertEqual(
+        dev.substep_measurements_spec()["dc/joint_acc"].shape, (1,)
+    )
+    sim.data.ctrl[0, 0] = 2.0
+    sim.forward()
+    m = dev.get_measurements(sim)
+    torch.testing.assert_close(m["dc/joint_acc"], sim.data.qacc[:, :1])
+
 
 if __name__ == "__main__":
   absltest.main()

@@ -47,9 +47,9 @@ class ActuatorDevice(device.Device):
       xpu_device: Torch device.
       targets: List of actuator names in the compiled MjModel.
       measurements: Which measurements to expose. Options: "joint_pos",
-        "joint_vel", "joint_range", "actuator_force", "actuator_length",
-        "actuator_velocity", "act", "tendon_length", "tendon_velocity", "ctrl",
-        "home_ctrl". Default: [].
+        "joint_vel", "joint_acc", "joint_range", "actuator_force",
+        "actuator_length", "actuator_velocity", "act", "tendon_length",
+        "tendon_velocity", "ctrl", "home_ctrl". Default: [].
       privileged_measurements: Measurement names to copy under
         `privileged/<name>/<field>` before substep processors run.
       home_ctrl: Default home control values.
@@ -319,7 +319,7 @@ class ActuatorDevice(device.Device):
         shape = (self._act_ids.numel(),)
       elif m == "joint_pos":
         shape = (self._joint_qpos_ids.numel(),)
-      elif m == "joint_vel":
+      elif m in ("joint_vel", "joint_acc"):
         shape = (self._joint_qvel_ids.numel(),)
       elif m == "joint_range":
         shape = (len(self._joints), 2)
@@ -353,6 +353,8 @@ class ActuatorDevice(device.Device):
         return data.qpos[:, self._joint_qpos_ids]
       elif m == "joint_vel":
         return data.qvel[:, self._joint_qvel_ids]
+      elif m == "joint_acc":
+        return data.qacc[:, self._joint_qvel_ids]
       elif m == "actuator_force":
         return data.actuator_force[:, self._out_ids]
       elif m == "actuator_length":
