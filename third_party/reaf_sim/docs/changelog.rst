@@ -35,6 +35,8 @@ Upcoming Version (not yet released)
   :class:`~reaf.simulation.torch.FunctionalTerminationChecker`, registered resolved reward and discount
   providers (default and custom) by name in :class:`~reaf.simulation.torch.TaskLayer`, and fixed ``Impl.CPP``
   ``float32`` input casting across feature producers, observation lifecycle hooks, and termination checkers.
+- Added :func:`~reaf.simulation.torch.randomize_dcmotor` to randomize ``<dcmotor>`` actuator ``kp``, ``kd``, and
+  bus voltage (``vmax``, optionally shared per world).
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------

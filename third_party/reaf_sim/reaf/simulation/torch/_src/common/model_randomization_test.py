@@ -622,6 +622,124 @@ class RandomizeFieldTest(parameterized.TestCase):
         self.model.actuator_gainprm[:, pid_id, 0], orig_pid_ki
     )
 
+  def test_dcmotor_gainprm_slot_indices_match_mujoco(self):
+    dcmotor_xml = """
+    <mujoco>
+      <worldbody>
+        <body name="link" pos="0 0 1">
+          <joint name="j" type="hinge" axis="0 1 0"/>
+          <geom type="capsule" size="0.05 0.2"/>
+        </body>
+      </worldbody>
+      <actuator>
+        <dcmotor name="dc" joint="j" motorconst="0.5" resistance="1.0"
+                 controller="11 13 17 0 0 29" input="pos"/>
+      </actuator>
+    </mujoco>
+    """
+    mj_model = mujoco.MjSpec.from_string(dcmotor_xml).compile()
+    dc_id = mj_model.actuator("dc").id
+    self.assertEqual(
+        mj_model.actuator_gainprm[dc_id, model_randomization._DCMOTOR_KP_COL],
+        11.0,
+    )
+    self.assertEqual(
+        mj_model.actuator_gainprm[dc_id, model_randomization._DCMOTOR_KD_COL],
+        17.0,
+    )
+    self.assertEqual(
+        mj_model.actuator_gainprm[dc_id, model_randomization._DCMOTOR_VMAX_COL],
+        29.0,
+    )
+
+  def test_randomize_dcmotor(self):
+    dcmotor_xml = """
+    <mujoco>
+      <worldbody>
+        <body name="link1" pos="0 0 1">
+          <joint name="j1" type="hinge" axis="0 1 0"/>
+          <geom type="capsule" size="0.05 0.2"/>
+        </body>
+        <body name="link2" pos="1 0 1">
+          <joint name="j2" type="hinge" axis="0 1 0"/>
+          <geom type="capsule" size="0.05 0.2"/>
+        </body>
+      </worldbody>
+      <actuator>
+        <dcmotor name="dc1" joint="j1" motorconst="0.5" resistance="1.0"
+                 controller="20 0 2 0 0 48" input="pos"/>
+        <dcmotor name="dc2" joint="j2" motorconst="0.5" resistance="1.0"
+                 controller="20 0 2 0 0 48" input="pos"/>
+        <position name="pos_act" joint="j1" kp="10" kv="1"/>
+      </actuator>
+    </mujoco>
+    """
+    spec = mujoco.MjSpec.from_string(dcmotor_xml)
+    mj_model = spec.compile()
+    mjw_model = mjw.put_model(mj_model)
+    model = torch_wrapper.TorchWrapper(mjw_model, nworld=4)
+    dc1_id = mj_model.actuator("dc1").id
+    dc2_id = mj_model.actuator("dc2").id
+    orig_gainprm = model.actuator_gainprm[:].clone()
+    orig_biasprm = model.actuator_biasprm[:].clone()
+
+    model_randomization.randomize_dcmotor(
+        model,  # pyrefly: ignore[bad-argument-type]
+        spec,
+        self.device,
+        pattern=("dc1", "dc2"),
+        kp_noise=noise.uniform(1.5, 1.5, op="scale"),
+        kd_noise=noise.uniform(2.0, 2.0, op="scale"),
+        vmax_noise=noise.uniform(40.0, 56.0, op="replace"),
+        shared_vmax=True,
+    )
+    new_gainprm = model.actuator_gainprm[:]
+    torch.testing.assert_close(
+        new_gainprm[:, dc1_id, 4], orig_gainprm[:, dc1_id, 4] * 1.5
+    )
+    torch.testing.assert_close(
+        new_gainprm[:, dc1_id, 6], orig_gainprm[:, dc1_id, 6] * 2.0
+    )
+    # Shared bus voltage: identical across actuators per world, varies across worlds.
+    torch.testing.assert_close(
+        new_gainprm[:, dc1_id, 7], new_gainprm[:, dc2_id, 7]
+    )
+    self.assertFalse(
+        torch.allclose(
+            new_gainprm[:, dc1_id, 7],
+            new_gainprm[:1, dc1_id, 7].expand(4),
+        )
+    )
+    torch.testing.assert_close(
+        new_gainprm[:, dc1_id, :4], orig_gainprm[:, dc1_id, :4]
+    )
+    torch.testing.assert_close(model.actuator_biasprm[:], orig_biasprm)
+
+    # Shared bus voltage with op="scale" broadcasts one per-world multiplier.
+    prev_vmax = new_gainprm[:, dc1_id, 7].clone()
+    model_randomization.randomize_dcmotor(
+        model,  # pyrefly: ignore[bad-argument-type]
+        spec,
+        self.device,
+        pattern=("dc1", "dc2"),
+        vmax_noise=noise.uniform(0.5, 1.5, op="scale"),
+        shared_vmax=True,
+    )
+    scaled_gainprm = model.actuator_gainprm[:]
+    torch.testing.assert_close(
+        scaled_gainprm[:, dc1_id, 7], scaled_gainprm[:, dc2_id, 7]
+    )
+    self.assertFalse(torch.allclose(scaled_gainprm[:, dc1_id, 7], prev_vmax))
+
+    with self.assertRaises(ValueError):
+      model_randomization.randomize_dcmotor(
+          model,  # pyrefly: ignore[bad-argument-type]
+          spec,
+          self.device,
+          pattern=("dc1", "pos_act"),
+          kp_noise=noise.uniform(0.8, 1.2, op="scale"),
+      )
+
 
 if __name__ == "__main__":
   absltest.main()

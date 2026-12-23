@@ -75,6 +75,7 @@ from reaf.simulation.torch._src.common.functional_termination import FunctionalT
 from reaf.simulation.torch._src.common.functional_termination import TerminationResult
 from reaf.simulation.torch._src.common.inside_site_device import InsideSiteDevice
 from reaf.simulation.torch._src.common.model_randomization import randomize_actuator_gains
+from reaf.simulation.torch._src.common.model_randomization import randomize_dcmotor
 from reaf.simulation.torch._src.common.model_randomization import randomize_field
 from reaf.simulation.torch._src.common.model_randomization import randomize_quat
 from reaf.simulation.torch._src.common.mujoco_camera_device import MujocoCameraDevice

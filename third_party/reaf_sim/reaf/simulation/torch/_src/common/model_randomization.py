@@ -196,6 +196,85 @@ def randomize_actuator_gains(
     bound.set("biasprm", new_biasprm, env_mask=env_mask)
 
 
+# MuJoCo `<dcmotor>` `actuator_gainprm` indices (see `user_api.cc`).
+_DCMOTOR_KP_COL = 4
+_DCMOTOR_KD_COL = 6
+_DCMOTOR_VMAX_COL = 7
+
+
+def randomize_dcmotor(
+    model: reaf_types.Model,
+    spec: mujoco.MjSpec,
+    device: torch.device,
+    *,
+    pattern: str | tuple[str, ...],
+    kp_noise: noise_module.Noise | None = None,
+    kd_noise: noise_module.Noise | None = None,
+    vmax_noise: noise_module.Noise | None = None,
+    shared_vmax: bool = True,
+    env_mask: torch.Tensor | None = None,
+) -> None:
+  """Randomize controller kp, kd, and bus voltage (`vmax`) for `<dcmotor>` actuators.
+
+  Args:
+    model: TorchWrapper[mjw.Model] from sim_device.model.
+    spec: MjSpec for pattern matching.
+    device: Torch device.
+    pattern: Name pattern(s) matching `<dcmotor>` (`mjGAIN_DCMOTOR`) actuators.
+    kp_noise: Optional noise for `gainprm[..., 4]` (`kp`).
+    kd_noise: Optional noise for `gainprm[..., 6]` (`kd`).
+    vmax_noise: Optional noise for `gainprm[..., 7]` (DC bus voltage `vmax`).
+    shared_vmax: If True, broadcast a single `vmax` draw per world across all
+      matched actuators (modeling a shared battery bus).
+    env_mask: Optional boolean mask of environments to randomize.
+  """
+  names = mujoco_types.resolve_names(
+      spec, mujoco.mjtObj.mjOBJ_ACTUATOR, pattern
+  )
+  actuators = [spec.actuator(name) for name in names]
+  if any(a.gaintype != mujoco.mjtGain.mjGAIN_DCMOTOR for a in actuators):
+    raise ValueError("randomize_dcmotor only supports dcmotor actuators.")
+
+  bound = model.bind_pattern(spec, mujoco.mjtObj.mjOBJ_ACTUATOR, pattern)
+  gainprm = bound.gainprm
+  new_gainprm = None
+
+  if kp_noise is not None:
+    new_gainprm = gainprm.clone()
+    new_gainprm[..., _DCMOTOR_KP_COL] = noise_module.build_modifier(
+        kp_noise, device
+    )(gainprm[..., _DCMOTOR_KP_COL])
+
+  if kd_noise is not None:
+    new_gainprm = gainprm.clone() if new_gainprm is None else new_gainprm
+    new_gainprm[..., _DCMOTOR_KD_COL] = noise_module.build_modifier(
+        kd_noise, device
+    )(gainprm[..., _DCMOTOR_KD_COL])
+
+  if vmax_noise is not None:
+    new_gainprm = gainprm.clone() if new_gainprm is None else new_gainprm
+    vmax_cur = gainprm[..., _DCMOTOR_VMAX_COL]
+    sample_shape = (
+        (gainprm.shape[0], 1)
+        if (shared_vmax and gainprm.ndim == 3)
+        else vmax_cur.shape
+    )
+    op = noise_module.resolve_op(vmax_noise)
+    sample = noise_module.sample_noise(
+        noise_module.build_sampler(vmax_noise, device),
+        op,
+        sample_shape,
+        vmax_cur.dtype,
+        vmax_cur.device,
+    )
+    new_gainprm[..., _DCMOTOR_VMAX_COL] = noise_module.apply_noise(
+        vmax_cur, sample.expand_as(vmax_cur), op
+    )
+
+  if new_gainprm is not None:
+    bound.set("gainprm", new_gainprm, env_mask=env_mask)
+
+
 # Post-processors.
 def _recompute_body_inertia(
     model: torch_wrapper.TorchWrapper,
