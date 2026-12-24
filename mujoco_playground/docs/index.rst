@@ -24,7 +24,7 @@ the checkpoint in MuJoCo Studio:
 .. note::
 
     On Linux with CUDA 12 drivers, add
-    ``--index https://download.pytorch.org/whl/cu129 -f https://github.com/NVIDIA/warp/releases/expanded_assets/v1.18.0 --with "warp-lang==1.18.0+cu12"``
+    ``--index https://download.pytorch.org/whl/cu129 -f https://github.com/NVIDIA/warp/releases/expanded_assets/v1.20.0 --with "warp-lang==1.20.0+cu12"``
     before ``"playground[rl]>=1.1"``.
 
 For local development from ``HEAD`` (or robots requiring git extras like YAM), clone the repository and sync:
