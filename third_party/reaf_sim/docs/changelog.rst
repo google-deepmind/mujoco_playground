@@ -59,6 +59,8 @@ Version 1.1.1 (December 16, 2026)
 - Added :class:`~reaf.simulation.torch.RangefinderDevice` for site and camera depth sensing.
 - Replaced ``dm-tree`` with ``optree`` (via ``gdm_robotics.interfaces.types``) to remove the transitive ``dm-tree``
   dependency and added Python 3.15 support.
+- Fixed ``TorchWrapper`` rejecting ``xmat``, ``ximat``, ``geom_xmat`` and ``site_xmat`` on MuJoCo Warp builds that
+  still store rotation matrices on ``Data`` (`#410 <https://github.com/google-deepmind/mujoco_playground/issues/410>`__).
 
 Version 1.1.0 (November 23, 2026)
 ---------------------------------

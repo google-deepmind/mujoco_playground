@@ -27,6 +27,8 @@ Version 1.1.1 (December 16, 2026)
 - Added Dyna Robotics Taku mobile manipulator simulation model (``robots/dyna_taku``).
 - Replaced ``dm-tree`` with ``gdm_robotics.interfaces.types.tree_map`` (backed by ``optree``) to remove the
   transitive ``dm-tree`` dependency and added Python 3.15 support.
+- Fixed ``SO101PickCube`` and ``TrossenPickCube`` raising ``AttributeError`` at reset on MuJoCo Warp builds that
+  still store rotation matrices on ``Data`` (`#410 <https://github.com/google-deepmind/mujoco_playground/issues/410>`__).
 
 Version 1.1.0 (November 23, 2026)
 ---------------------------------
