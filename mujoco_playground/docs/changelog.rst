@@ -25,6 +25,8 @@ Version 1.1.1 (December 16, 2026)
 - Added ``mujoco_playground.evaluation`` loop-agnostic evaluation contract backed by ``TaskLayer.metrics``
   (``eval/success``, ``eval/failure``, ``eval/progress``, ``eval/max_progress``).
 - Added Dyna Robotics Taku mobile manipulator simulation model (``robots/dyna_taku``).
+- Added a Taku laundry scene with two front loaders and independently hinged doors.
+- Added optional visual costumes for Taku in ``robots/dyna_taku/sim/wardrobe``.
 - Replaced ``dm-tree`` with ``gdm_robotics.interfaces.types.tree_map`` (backed by ``optree``) to remove the
   transitive ``dm-tree`` dependency and added Python 3.15 support.
 
