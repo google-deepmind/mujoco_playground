@@ -62,7 +62,8 @@ def load_and_interpolate(csv_path, in_fps, out_fps):
   Returns:
     A tuple of (pos, quat, joints, linvel, angvel, jvel) containing the
     interpolated positions, orientations, joint angles, and their respective
-    velocities.
+    velocities. The base linear velocity is in the world frame and the base
+    angular velocity is in the base frame.
   """
   csv_path = epath.Path(csv_path)
   with csv_path.open("r") as f:
@@ -95,9 +96,10 @@ def load_and_interpolate(csv_path, in_fps, out_fps):
   base_linvel = np.gradient(pos_interp, dt, axis=0)
   joint_vel = np.gradient(joint_interp, dt, axis=0)
 
-  # Compute angular velocity from consecutive quaternions
-  rot_diff = (
-      R.from_quat(rot_interp_xyzw[1:]) * R.from_quat(rot_interp_xyzw[:-1]).inv()
+  # Compute angular velocity from consecutive quaternions. The order gives the
+  # base-frame velocity, which is what a MuJoCo free joint stores in qvel[3:6].
+  rot_diff = R.from_quat(rot_interp_xyzw[:-1]).inv() * R.from_quat(
+      rot_interp_xyzw[1:]
   )
   angvel = rot_diff.as_rotvec() / dt
   # Pad the first frame to maintain array length
