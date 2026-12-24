@@ -59,6 +59,13 @@ class FakeBus:
     self.goals = dict(values)
 
 
+class GoalTrackingFakeBus(FakeBus):
+  """A Feetech bus whose joints jump to the last goals written to them."""
+
+  def sync_read(self, register: str, normalize: bool) -> dict[str, int]:
+    return super().sync_read(register, normalize) | self.goals
+
+
 class FakeRobot:
   """A connected lerobot follower, reduced to what the devices touch."""
 
@@ -189,6 +196,22 @@ class PickCubeEnvTest(absltest.TestCase):
     env.step({"actions": torch.zeros(1, len(constant.JOINTS))})
 
     self.assertCountEqual(robot.bus.goals, constant.JOINTS)
+
+  def test_joint_velocity_is_zero_after_homing(self):
+    robot = FakeRobot()
+    robot.bus = GoalTrackingFakeBus()
+    env = self.create_real_env(robot, FakeCamera(sim_constant.WRIST_CAM_RGB))
+
+    env.reset()
+
+    measurements = env.device_layer.get_measurements()
+    joint_pos = measurements[f"{constant.ROBOT_STATE}/{constant.JOINT_POS}"]
+    joint_vel = measurements[f"{constant.ROBOT_STATE}/{constant.JOINT_VEL}"]
+    # The arm moved to the hover pose, to within the encoder resolution.
+    np.testing.assert_allclose(
+        joint_pos[0], constant.HOVER_POSE_OPEN_GRIPPER, atol=2e-3
+    )
+    np.testing.assert_array_equal(joint_vel[0], np.zeros(len(constant.JOINTS)))
 
   def test_closing_parks_the_arm_and_releases_the_hardware(self):
     robot = FakeRobot()
