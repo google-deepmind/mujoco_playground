@@ -84,6 +84,15 @@ class SingleEnvWrapperTest(absltest.TestCase):
     spec = wrapped_env.timestep_spec()
     self.assertEqual(spec.observation["obs"].shape, (2,))
 
+  def test_single_env_wrapper_squeezes_action_spec(self):
+    wrapped_env = single_env_wrapper.SingleEnvWrapper(FakeBatchedEnv())
+
+    # step() takes unbatched actions, so the spec has to describe them.
+    spec = wrapped_env.action_spec()
+    self.assertEqual(spec.shape, (2,))
+    self.assertEqual(spec.name, "action")
+    spec.validate(np.array([0.5, 0.5], dtype=np.float32))
+
 
 if __name__ == "__main__":
   absltest.main()
