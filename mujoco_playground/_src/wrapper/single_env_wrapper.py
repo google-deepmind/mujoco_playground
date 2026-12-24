@@ -41,6 +41,9 @@ class SingleEnvWrapper(wrapper.Wrapper):
     batched_action = gdmr_types.tree_map(add_batch_dim, action)
     return _squeeze_timestep(self._env.step(batched_action))
 
+  def action_spec(self) -> Any:
+    return _squeeze_spec(self._env.action_spec())
+
   def timestep_spec(self) -> Any:
     if not hasattr(self._env, "timestep_spec"):
       raise AttributeError("Underlying environment must have timestep_spec()")
