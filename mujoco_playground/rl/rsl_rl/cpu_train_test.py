@@ -21,6 +21,7 @@ from absl import flags
 from absl.testing import absltest
 from absl.testing import flagsaver
 from mujoco_playground._src.rl import env_registry
+from mujoco_playground._src.rl.rsl_rl import checkpoint
 from mujoco_playground.rl.rsl_rl import train
 
 
@@ -48,6 +49,36 @@ class CpuTrainTest(absltest.TestCase):
         ),
     ):
       train.main([])
+
+  def test_resume_path_accepts_logdir_and_rejects_missing_path(self) -> None:
+    tmpdir = self.enterContext(tempfile.TemporaryDirectory())
+    logdir = os.path.join(tmpdir, "logdir")
+    resumed_logdir = os.path.join(tmpdir, "resumed_logdir")
+
+    with flagsaver.flagsaver(
+        env="CartpoleBalance",
+        device="cpu",
+        logdir=logdir,
+        wp_kernel_cache_dir=os.path.join(tmpdir, "wp_kernel_cache"),
+        overrides=(
+            '{"max_iterations": 2, "nworld": 2, "num_steps_per_env": 2,'
+            ' "algorithm.num_learning_epochs": 1,'
+            ' "algorithm.num_mini_batches": 1, "actor.hidden_dims": [8],'
+            ' "critic.hidden_dims": [8]}'
+        ),
+    ):
+      train.main([])
+      latest = checkpoint.get_checkpoints(logdir)[0]
+      self.assertEqual(latest.name, "model_1.pt")
+
+      with flagsaver.flagsaver(resume_path=logdir, logdir=resumed_logdir):
+        train.main([])
+      latest = checkpoint.get_checkpoints(resumed_logdir)[0]
+      self.assertEqual(latest.name, "model_2.pt")
+
+      with flagsaver.flagsaver(resume_path=os.path.join(tmpdir, "model_9.pt")):
+        with self.assertRaises(FileNotFoundError):
+          train.main([])
 
   def test_update_from_dotted_keys_rejects_unknown_fields_with_hint(
       self,

@@ -13,6 +13,8 @@ Upcoming Version
   under ``mujoco_playground.tasks.evaluation.mujoco.box_taping`` with a default dual-YAM (``yam_linear_4310``)
   embodiment, pure MuJoCo/NumPy scoring, and pre-settled keyframes.
 - Re-exported ``compose``, ``SceneFn``, ``EmbodimentFn``, and ``TaskFn`` from ``mujoco_playground.evaluation``.
+- Fixed ``playground train rsl_rl`` silently training from scratch when ``--resume_path`` does not exist. It now raises
+  ``FileNotFoundError``, and also accepts a log directory like ``playground play rsl_rl``.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------
