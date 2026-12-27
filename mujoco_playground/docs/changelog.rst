@@ -19,6 +19,8 @@ Upcoming Version
   camera does not open.
 - The SO-101 pick-cube deploy script runs a policy exported to ExecuTorch with RSL-RL's
   ``export_policy_to_executorch()``: pass the ``.pte`` file to ``--checkpoint``.
+- The SO-101 pick-cube deploy script also runs a policy exported with RSL-RL's TensorRT backend, when
+  ``torch_tensorrt[executorch]`` is installed.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------

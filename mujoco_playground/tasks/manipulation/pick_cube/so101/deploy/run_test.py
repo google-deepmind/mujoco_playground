@@ -14,6 +14,7 @@
 
 """Tests the SO-101 pick-cube deploy script."""
 
+import copy
 import importlib.util
 import os
 import sys
@@ -263,6 +264,31 @@ class ExecuTorchActorTest(parameterized.TestCase):
     with self.assertRaisesRegex(ValueError, "policy.ptd"):
       deploy_run.load_executorch_program(path)
 
+  @parameterized.parameters(("TensorRTBackend", True), ("CudaBackend", False))
+  def test_names_the_tensorrt_package_only_for_its_backend(
+      self, backend, named
+  ):
+    path = self._export(weights_in_ptd=True)
+    error = RuntimeError(f"Backend {backend} is not registered.")
+    with mock.patch(
+        "executorch.runtime.Runtime.load_program", side_effect=error
+    ):
+      with self.assertRaises(ValueError) as raised:
+        deploy_run.load_executorch_program(path)
+    self.assertEqual("torch_tensorrt" in str(raised.exception), named)
+
+  def test_imports_the_tensorrt_runtime_before_loading(self):
+    name = "torch_tensorrt_executorch_runtime"
+    directory = epath.Path(self.enterContext(tempfile.TemporaryDirectory()))
+    (directory / f"{name}.py").write_text("raise ImportError('no TensorRT')")
+    with (
+        mock.patch.object(sys, "path", [str(directory), *sys.path]),
+        mock.patch.dict(sys.modules),
+    ):
+      sys.modules.pop(name, None)
+      with self.assertRaisesRegex(ImportError, "no TensorRT"):
+        deploy_run.load_executorch_program(directory / "missing.pte")
+
   @absltest.skipUnless(
       torch.cuda.is_available(),
       "Requires a CUDA GPU, and `make test-executorch` without its `--index`.",
@@ -279,6 +305,37 @@ class ExecuTorchActorTest(parameterized.TestCase):
 
     self.assertEqual(action.device.type, "cuda")
     torch.testing.assert_close(action.cpu(), self.actor(*self.obs.values()))
+
+  @absltest.skipUnless(
+      importlib.util.find_spec("torch_tensorrt")
+      and importlib.util.find_spec("torch_tensorrt_executorch_runtime")
+      and torch.cuda.is_available(),
+      'Requires a CUDA GPU and `uv run --with "torch_tensorrt[executorch]"`.',
+  )
+  def test_runs_a_tensorrt_program(self):
+    import torch_tensorrt  # pyrefly: ignore[missing-import]  # pylint: disable=g-import-not-at-top
+
+    inputs = [x.cuda() for x in self.obs.values()]
+    directory = epath.Path(self.enterContext(tempfile.TemporaryDirectory()))
+    compiled = torch_tensorrt.dynamo.compile(
+        torch.export.export(copy.deepcopy(self.actor).cuda(), tuple(inputs)),
+        inputs=inputs,
+        min_block_size=1,
+        disable_tf32=True,
+        # The default cache is one shared file under the system temp folder.
+        timing_cache_path=str(directory / "timing_cache.bin"),
+    )
+    path = directory / "policy.pte"
+    torch_tensorrt.save(compiled, str(path), output_format="executorch")
+    self.assertIn(b"TensorRTBackend", path.read_bytes())
+
+    network = deploy_run.load_executorch_actor(
+        _env(self.obs), path, deploy_run.load_executorch_program(path)
+    )
+
+    torch.testing.assert_close(
+        network(self.obs), self.actor(*self.obs.values())
+    )
 
 
 if __name__ == "__main__":

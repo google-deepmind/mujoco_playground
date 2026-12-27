@@ -33,6 +33,7 @@ from collections.abc import Mapping
 import contextlib
 import copy
 import dataclasses
+import importlib.util
 import os
 import tempfile
 import time
@@ -258,8 +259,12 @@ def load_executorch_program(program_path: epath.Path) -> Any:
   except ImportError as exc:
     raise ImportError(
         "Could not import executorch, which a .pte policy needs. Add `--with"
-        " executorch==1.6.0` to `uv run`."
+        " executorch==1.6.0` to `uv run`, or `--with"
+        ' "torch_tensorrt[executorch]==2.15.0"` for a TensorRT export.'
     ) from exc
+  if importlib.util.find_spec("torch_tensorrt_executorch_runtime"):
+    # The import registers the backend that a TensorRT export needs.
+    import torch_tensorrt_executorch_runtime  # pyrefly: ignore[missing-import]  # pylint: disable=g-import-not-at-top,unused-import
 
   # RSL-RL's CUDA export keeps the weights in a .ptd file next to the program.
   weights_path = program_path.with_suffix(".ptd")
@@ -279,6 +284,11 @@ def load_executorch_program(program_path: epath.Path) -> Any:
         message += (
             f"\nA CUDA export needs its weights file, {weights_path.name}, next"
             " to it."
+        )
+      if "TensorRTBackend" in str(exc):
+        message += (
+            "\nA TensorRT export needs `--with"
+            ' "torch_tensorrt[executorch]==2.15.0"`.'
         )
       raise ValueError(message) from exc
   return program

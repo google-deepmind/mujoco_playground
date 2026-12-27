@@ -80,6 +80,7 @@ uv run --extra so101 --with executorch==1.6.0 playground deploy so101_pick_cube 
 * On a machine synced with `make sync-cu12` or `make sync-cpu`, add `--group cu12` or `--group cpu`, as to every `uv run`. Also add `--index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match`, or `--with` downloads torch for CUDA 13 (3 GB), which these machines cannot use. With this index use `--impl=cpp`, because `--impl=warp` puts the simulation on the GPU and needs the CUDA build of torch.
 * On Linux without a display, export with `MUJOCO_GL=egl`. The export loads Triton, which crashes next to OSMesa.
 * Pass `backend="cuda"` to `export_policy_to_executorch()` for an NVIDIA GPU. This export needs driver 580 or newer, a CUDA toolkit and a C++ compiler, and also writes a `.ptd` weights file, which has to stay next to the `.pte`. The program holds code for the GPU, CPU architecture and system libraries of the machine that exported it, so export it on a machine like the one that runs the policy.
+* `backend="tensorrt"` exports a program for [TensorRT](https://developer.nvidia.com/tensorrt) on an NVIDIA GPU. Use `--with "torch_tensorrt[executorch]==2.15.0"` instead of `--with executorch==1.6.0` in both commands. It needs driver 580 or newer and Python 3.14 or older. The program only loads on the same kind of GPU with the same TensorRT and Torch-TensorRT versions, so export it on the machine that runs the policy.
 
 ---
 
