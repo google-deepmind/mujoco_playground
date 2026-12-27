@@ -40,6 +40,12 @@ test:
 	$(MUJOCO_GL_ENV) uv run --no-sync pytest mujoco_playground/ $(_IGNORE_RL) -n $(N_WORKERS) --dist worksteal -v
 	$(MUJOCO_GL_ENV) uv run --no-sync pytest $(_RL_TESTS) -n $(N_WORKERS) --dist worksteal -v
 
+# executorch pins one exact torch version, so it is added for its tests only.
+# They render nothing, and OSMesa crashes next to the Triton of `make sync`.
+.PHONY: test-executorch
+test-executorch:
+	MUJOCO_GL=disable uv run --no-sync --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match --with executorch==1.6.0 python -m pytest mujoco_playground/tasks/manipulation/pick_cube/so101/deploy/run_test.py::ExecuTorchActorTest -v
+
 # Optional dependencies must not be imported at module scope.
 NO_EXTRAS_ENV := .venv-no-extras
 .PHONY: check-imports

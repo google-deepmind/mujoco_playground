@@ -56,6 +56,31 @@ uv run --extra so101 --extra rl playground deploy so101_pick_cube \
     --checkpoint=/tmp/rslrl_logs/so101_pick_cube_vision
 ```
 
+### Run the Policy with ExecuTorch
+
+[ExecuTorch](https://docs.pytorch.org/executorch/stable/index.html) runs a policy exported to a `.pte` file, without RSL-RL. Export the actor with the runner's `export_policy_to_executorch()`, which is on RSL-RL's `extras` branch and not on PyPI yet, so this command installs RSL-RL from GitHub:
+
+```bash
+uv run --extra rl --with executorch==1.6.0 --with "rsl-rl-lib @ git+https://github.com/leggedrobotics/rsl_rl.git@88c61aa654257d29b5553fe11dc2ad53b2f69c9e" python -c '
+from mujoco_playground.tasks.manipulation.pick_cube.so101.deploy import env, run
+runner = run.load_runner(env.create_sim_env(), "/tmp/rslrl_logs/so101_pick_cube_vision")
+runner.export_policy_to_executorch("/tmp/rslrl_logs/so101_pick_cube_vision")'
+```
+
+Then pass the `.pte` file to `--checkpoint`:
+
+```bash
+uv run --extra so101 --with executorch==1.6.0 playground deploy so101_pick_cube \
+    --mode=sim \
+    --impl=cpp \
+    --checkpoint=/tmp/rslrl_logs/so101_pick_cube_vision/policy.pte
+```
+
+* executorch 1.6.0 needs torch 2.15. `--with` adds both for that run only, without changing `.venv`.
+* On a machine synced with `make sync-cu12` or `make sync-cpu`, add `--group cu12` or `--group cpu`, as to every `uv run`. Also add `--index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match`, or `--with` downloads torch for CUDA 13 (3 GB), which these machines cannot use. With this index use `--impl=cpp`, because `--impl=warp` puts the simulation on the GPU and needs the CUDA build of torch.
+* On Linux without a display, export with `MUJOCO_GL=egl`. The export loads Triton, which crashes next to OSMesa.
+* Pass `backend="cuda"` to `export_policy_to_executorch()` for an NVIDIA GPU. This export needs driver 580 or newer, a CUDA toolkit and a C++ compiler, and also writes a `.ptd` weights file, which has to stay next to the `.pte`. The program holds code for the GPU, CPU architecture and system libraries of the machine that exported it, so export it on a machine like the one that runs the policy.
+
 ---
 
 ## 3. Deploy on Real Hardware (`--mode=real`)

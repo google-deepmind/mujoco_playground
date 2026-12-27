@@ -20,6 +20,12 @@
   In simulation:
     uv run --extra so101 --extra rl playground deploy so101_pick_cube \
         --mode=sim --impl=cpp --checkpoint=/path/to/model_*.pt
+
+  With a policy exported to ExecuTorch, which needs `executorch` instead of
+  RSL-RL:
+    uv run --extra so101 --with executorch==1.6.0 \
+        playground deploy so101_pick_cube \
+        --mode=sim --impl=cpp --checkpoint=/path/to/policy.pte
 """
 
 from collections.abc import Callable
@@ -28,6 +34,7 @@ import contextlib
 import copy
 import dataclasses
 import os
+import tempfile
 import time
 from typing import Any
 
@@ -57,8 +64,9 @@ _IMPL = flags.DEFINE_enum(
 _CHECKPOINT = flags.DEFINE_string(
     "checkpoint",
     None,
-    "A model_*.pt checkpoint, or a run directory to take the latest from."
-    " Without one the policy commands zero actions, holding the hover pose.",
+    "A model_*.pt checkpoint, a run directory to take the latest from, or a"
+    " policy.pte exported with RSL-RL's export_policy_to_executorch(). Without"
+    " one the policy commands zero actions, holding the hover pose.",
 )
 _EPISODE_LENGTH_SECS = flags.DEFINE_float(
     "episode_length_secs", 20.0, "Episode length, in seconds."
@@ -192,16 +200,15 @@ def resolve_checkpoint(checkpoint: str | None) -> epath.Path | None:
   return path
 
 
-def load_actor(
+def load_runner(
     env: torch_environment.Environment,
     checkpoint: epath.Path | str,
     env_id: str = "SO101PickCubeVision",
-) -> Callable[[Mapping[str, torch.Tensor]], torch.Tensor]:
-  """Loads the trained actor from a checkpoint as an observations -> action map."""
+) -> Any:
+  """Builds the RSL-RL runner with the trained actor loaded from a checkpoint."""
   from mujoco_playground._src.rl.rsl_rl import checkpoint as checkpoint_lib  # pylint: disable=g-import-not-at-top
   from mujoco_playground._src.rl.rsl_rl import vecenv_wrapper  # pylint: disable=g-import-not-at-top
   from rsl_rl import runners  # pylint: disable=g-import-not-at-top
-  import tensordict  # pylint: disable=g-import-not-at-top
 
   device = env.xpu_device
   entry = rl.env_registry.get(env_id)
@@ -209,7 +216,10 @@ def load_actor(
   runner_cfg.nworld = 1
   # Deployment observes no privileged state, so the critic — which is not
   # loaded, and not run — is pointed at the policy's own observations, but unused.
-  runner_cfg.obs_groups = {"actor": ["policy", "camera"], "critic": ["policy"]}
+  runner_cfg.obs_groups = {
+      "actor": list(pick_cube_env.OBSERVATION_GROUPS),
+      "critic": ["policy"],
+  }
 
   runner = runners.OnPolicyRunner(
       vecenv_wrapper.RslRlVecEnvWrapper(env, cfg=runner_cfg.vecenv_wrapper_cfg),
@@ -223,19 +233,108 @@ def load_actor(
       raise FileNotFoundError(f"No checkpoint found in: {checkpoint_path}")
     checkpoint_path = resolved
   runner.load(checkpoint_path, load_cfg={"actor": True}, map_location=device)
-  actor = runner.get_inference_policy(device=device)
+  return runner
 
+
+def load_actor(
+    env: torch_environment.Environment,
+    checkpoint: epath.Path | str,
+    env_id: str = "SO101PickCubeVision",
+) -> Callable[[Mapping[str, torch.Tensor]], torch.Tensor]:
+  """Loads the trained actor from a checkpoint as an observations -> action map."""
+  import tensordict  # pylint: disable=g-import-not-at-top
+
+  runner = load_runner(env, checkpoint, env_id)
+  actor = runner.get_inference_policy(device=env.xpu_device)
   return lambda obs: actor(
       tensordict.TensorDict(dict(obs), batch_size=[1])  # pyrefly: ignore[bad-argument-type, bad-specialization]
   )
+
+
+def load_executorch_program(program_path: epath.Path) -> Any:
+  """Loads a program exported to ExecuTorch and its `forward` method."""
+  try:
+    from executorch.runtime import Runtime  # pyrefly: ignore[missing-import]  # pylint: disable=g-import-not-at-top
+  except ImportError as exc:
+    raise ImportError(
+        "Could not import executorch, which a .pte policy needs. Add `--with"
+        " executorch==1.6.0` to `uv run`."
+    ) from exc
+
+  # RSL-RL's CUDA export keeps the weights in a .ptd file next to the program.
+  weights_path = program_path.with_suffix(".ptd")
+  weights = None
+  with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as copy_dir:
+    if weights_path.exists():
+      # The runtime maps the file, and a new export truncates the original.
+      weights = weights_path.copy(epath.Path(copy_dir) / weights_path.name)
+    try:
+      program = Runtime.get().load_program(
+          program_path.read_bytes(), data_path=weights
+      )
+      program.load_method("forward")
+    except RuntimeError as exc:
+      message = f"Could not load {program_path}: {exc}"
+      if weights is None:
+        message += (
+            f"\nA CUDA export needs its weights file, {weights_path.name}, next"
+            " to it."
+        )
+      raise ValueError(message) from exc
+  return program
+
+
+def load_executorch_actor(
+    env: torch_environment.Environment,
+    program_path: epath.Path,
+    program: Any,
+) -> Callable[[Mapping[str, torch.Tensor]], torch.Tensor]:
+  """Wraps a loaded ExecuTorch program as an observations -> action map."""
+  forward = program.load_method("forward")
+  device = env.xpu_device
+
+  def network(obs: Mapping[str, torch.Tensor]) -> torch.Tensor:
+    # RSL-RL's export takes the 1D groups joined in one input, then each image.
+    # This env has one 1D group.
+    (action,) = forward.execute([
+        obs[group].cpu().contiguous()
+        for group in pick_cube_env.OBSERVATION_GROUPS
+    ])
+    return action.to(device)
+
+  # A program for another env has to fail here, before the policy runs.
+  observation_spec = env.observation_spec()
+  assert isinstance(observation_spec, Mapping)
+  action_spec = env.action_spec()
+  assert isinstance(action_spec, Mapping)
+  (spec,) = action_spec.values()
+  try:
+    action = network({
+        group: torch.zeros(observation_spec[group].shape, device=device)  # pyrefly: ignore[missing-attribute]
+        for group in pick_cube_env.OBSERVATION_GROUPS
+    })
+  except (RuntimeError, ValueError) as exc:
+    raise ValueError(
+        f"{program_path} does not take the observations of this env: {exc}"
+    ) from exc
+  if action.shape != spec.shape:
+    raise ValueError(
+        f"{program_path} returns actions of shape {tuple(action.shape)}, but"
+        f" this env takes {tuple(spec.shape)}."
+    )
+  return network
 
 
 def create_policy(
     env: torch_environment.Environment,
     checkpoint: epath.Path | None,
     action_scale: float = 1.0,
+    program: Any = None,
 ) -> TorchPolicy:
-  """The trained actor, or a zero-action stand-in when no checkpoint is given."""
+  """The trained actor, or a zero-action stand-in when no checkpoint is given.
+
+  A .pte checkpoint runs through `program`, which main loads before the env.
+  """
   action_spec = env.action_spec()
   assert isinstance(action_spec, Mapping)
   if checkpoint is None:
@@ -243,6 +342,8 @@ def create_policy(
     (spec,) = action_spec.values()
     zeros = torch.zeros(spec.shape, device=env.xpu_device)
     network = lambda obs: zeros
+  elif program is not None:
+    network = load_executorch_actor(env, checkpoint, program)
   else:
     network = load_actor(env, checkpoint)
   return TorchPolicy(network, action_spec, action_scale=action_scale)
@@ -298,12 +399,17 @@ def main(argv: Any) -> None:
 
   # Resolve the checkpoint before any hardware is touched.
   checkpoint = resolve_checkpoint(_CHECKPOINT.value)
+  program = None
+  if checkpoint is not None and checkpoint.suffix == ".pte":
+    program = load_executorch_program(checkpoint)
 
   env = create_env(control_freq_hz=_CONTROL_FREQ_HZ.value)
   # Every return, exception and Ctrl-C from here on parks and releases the arm.
   with contextlib.ExitStack() as stack:
     stack.callback(env.close)
-    policy = create_policy(env, checkpoint, action_scale=_ACTION_SCALE.value)
+    policy = create_policy(
+        env, checkpoint, action_scale=_ACTION_SCALE.value, program=program
+    )
     loggers = []
     if _resolve_log_dir() is not None:
       logger = create_logger(env, policy)
