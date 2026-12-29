@@ -38,6 +38,9 @@ Upcoming Version (not yet released)
 - Added :func:`~reaf.simulation.torch.randomize_dcmotor` to randomize ``<dcmotor>`` actuator ``kp``, ``kd``, and
   bus voltage (``vmax``, optionally shared per world).
 - Added ``broadcast_axes`` to :func:`~reaf.simulation.torch.randomize_field` and ``noise.build_modifier``.
+- Pre-primed Warp field tiling and ``bind_pattern`` caches in
+  :meth:`~reaf.simulation.torch.DomainRandomizationResetter.on_startup` for ``trigger="reset"`` terms via an
+  all-``False`` ``env_mask`` dry-run.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------

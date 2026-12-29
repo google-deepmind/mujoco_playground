@@ -123,7 +123,7 @@ class DomainRandomizationResetterTest(absltest.TestCase):
     res = resetter.DomainRandomizationResetter([term])
     res.set_env(self.env)
 
-    # Startup should NOT trigger reset term.
+    # Startup dry-runs reset terms with an all-False mask (no value change).
     res.on_startup()
     self.assertTrue(
         torch.allclose(original_friction, self.model.geom_friction[:])
@@ -221,6 +221,51 @@ class DomainRandomizationResetterTest(absltest.TestCase):
     torch.testing.assert_close(
         model.body_mass[1, cart_body_id],
         torch.tensor(99.0, device=self.xpu_device),
+    )
+
+  def test_on_startup_primes_reset_terms(self):
+    # Baseline env without reset DR leaves these fields un-tiled.
+    self.assertEqual(self.model.obj.body_mass.shape[0], 1)
+    self.assertEqual(self.model.obj.body_inertia.shape[0], 1)
+    self.assertEqual(self.model.obj.dof_frictionloss.shape[0], 1)
+
+    def _custom_dof_dr(model, spec, device, env_mask):
+      del device
+      bound = model.bind_pattern(spec, mujoco.mjtObj.mjOBJ_JOINT, "slider")
+      bound.set(
+          "dof_frictionloss",
+          torch.full_like(bound.dof_frictionloss, 5.0),
+          env_mask=env_mask,
+      )
+
+    env = _create_env(
+        resetters={
+            "dr": config.Component(
+                resetter.DomainRandomizationResetter,
+                terms=[
+                    config.Term(
+                        func=model_randomization.randomize_field,
+                        field="body_mass",
+                        pattern="cart",
+                        noise=noise.uniform(0.5, 1.5, op="scale"),
+                        trigger="reset",
+                    ),
+                    config.Term(func=_custom_dof_dr, trigger="reset"),
+                ],
+            ),
+        },
+        nworld=4,
+    )
+    model = env.device_layer.sim.model
+    self.assertEqual(model.obj.body_mass.shape[0], 4)
+    self.assertEqual(model.obj.body_inertia.shape[0], 4)
+    self.assertEqual(model.obj.dof_frictionloss.shape[0], 4)
+    torch.testing.assert_close(
+        model.dof_frictionloss[:], torch.zeros_like(model.dof_frictionloss[:])
+    )
+    cart_id = env.device_layer.sim.mj_model.body("cart").id
+    torch.testing.assert_close(
+        model.body_mass[:, cart_id], torch.ones(4, device=env.xpu_device)
     )
 
   def test_composite_resetters(self):
@@ -482,6 +527,7 @@ class DomainRandomizationResetterTest(absltest.TestCase):
     self.assertEqual(
         seen_devices,
         [
+            ("dr", "meta"),
             ("dr", "meta"),
             ("dr", "meta"),
             ("term", "meta"),

@@ -69,7 +69,13 @@ def _apply_randomization_terms(
 
 
 class DomainRandomizationResetter(reaf_environment.EnvironmentReset):
-  """Model randomization at startup and/or reset using Term functions."""
+  """Model randomization at startup and/or reset using Term functions.
+
+  `on_startup()` dry-runs `trigger="reset"` terms with an all-`False`
+  `env_mask` to tile Warp fields and populate `bind_pattern` caches. Reset
+  callbacks must be no-ops when `env_mask` is all-`False` (matching
+  `AutoResetMode.NO_SYNC`) and avoid unmasked writes to non-batched fields.
+  """
 
   def __init__(self, terms: Sequence | Mapping):
     if isinstance(terms, Mapping):
@@ -116,17 +122,33 @@ class DomainRandomizationResetter(reaf_environment.EnvironmentReset):
       ]
 
   def on_startup(self) -> None:
-    """Apply each randomization term to the model."""
-    if self._env is None or not self._startup_terms:
+    """Applies startup randomization terms and pre-primes reset terms."""
+    if self._env is None:
       return
-    sim_device = self._env.device_layer
-    _apply_randomization_terms(
-        sim_device.sim.model,
-        sim_device.sim.mj_spec,
-        self._env.xpu_device,
-        self._startup_terms,
-        features={clock.GLOBAL_STEP_KEY: sim_device.clock.global_step},
-    )
+    if self._startup_terms:
+      sim_device = self._env.device_layer
+      _apply_randomization_terms(
+          sim_device.sim.model,
+          sim_device.sim.mj_spec,
+          self._env.xpu_device,
+          self._startup_terms,
+          features={clock.GLOBAL_STEP_KEY: sim_device.clock.global_step},
+      )
+    if self._reset_terms:
+      # Dry-run reset terms with an all-False mask so Warp fields are tiled and
+      # bind_pattern caches are populated before CUDA graph capture without
+      # changing model values.
+      sim_device = self._env.device_layer
+      _apply_randomization_terms(
+          sim_device.sim.model,
+          sim_device.sim.mj_spec,
+          self._env.xpu_device,
+          self._reset_terms,
+          features={clock.GLOBAL_STEP_KEY: sim_device.clock.global_step},
+          env_mask=torch.zeros(
+              self._env.nworld, dtype=torch.bool, device=self._env.xpu_device
+          ),
+      )
 
   def on_reset(
       self,
