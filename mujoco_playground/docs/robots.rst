@@ -23,6 +23,10 @@ Supported Robots
       - ``sim``, ``real``
       - ``--extra yam``
       - 6-DoF + gripper arm with wrist camera.
+    * - **Robotiq 2F-85** (``robots/robotiq_2f85``)
+      - ``sim``
+      - —
+      - Modular 2-finger parallel-jaw adaptive gripper.
     * - **Trossen WXAI** (``robots/trossen_wxai``)
       - ``sim``
       - —
