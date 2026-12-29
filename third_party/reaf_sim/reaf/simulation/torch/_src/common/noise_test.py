@@ -272,6 +272,52 @@ class SampleAndApplyNoiseTest(absltest.TestCase):
         actual = noise.apply_noise(value, sample, noise.resolve_op(cfg))
         torch.testing.assert_close(actual, expected, atol=0.0, rtol=0.0)
 
+  def test_build_modifier_broadcast_axes(self):
+    value = torch.ones((4, 2, 3))
+    out = noise.build_modifier(
+        noise.uniform(0.1, 2.0, op="scale"), "cpu", broadcast_axes=1
+    )(value)
+    torch.testing.assert_close(out[:, 0, :], out[:, 1, :])
+    self.assertFalse(
+        torch.allclose(out[:, 0, :], out[:1, 0, :].expand_as(out[:, 0, :]))
+    )
+
+    out_all = noise.build_modifier(
+        noise.uniform(0.1, 2.0, op="replace"), "cpu", broadcast_axes=(1, -1)
+    )(value)
+    torch.testing.assert_close(out_all, out_all[:, :1, :1].expand_as(out_all))
+
+    # Replace output must not alias across broadcast dims.
+    before = out_all[:, 1, 0].clone()
+    out_all[:, 0, 0] = -1.0
+    torch.testing.assert_close(out_all[:, 1, 0], before)
+
+    # Rotate with broadcast_axes=1 (4D quaternion and 6D rotation).
+    quat = torch.tensor([1.0, 0.0, 0.0, 0.0]).expand(4, 2, 4).clone()
+    rot6d = math.rot_matrix_to_6d(math.quat_to_matrix(quat))
+    so3_cfg = noise.Noise(dist=noise.SO3Uniform(low=-0.2, high=0.2))
+    for rot_val in (quat, rot6d):
+      rot_out = noise.build_modifier(so3_cfg, "cpu", broadcast_axes=1)(rot_val)
+      torch.testing.assert_close(rot_out[:, 0, :], rot_out[:, 1, :])
+      self.assertFalse(
+          torch.allclose(
+              rot_out[:, 0, :], rot_out[:1, 0, :].expand_as(rot_out[:, 0, :])
+          )
+      )
+
+    with self.assertRaisesRegex(ValueError, "last axis for rotation noise"):
+      noise.build_modifier(so3_cfg, "cpu", broadcast_axes=-1)(quat)
+
+    with self.assertRaisesRegex(ValueError, "out of range"):
+      noise.build_modifier(
+          noise.uniform(0.1, 2.0, op="scale"), "cpu", broadcast_axes=3
+      )(value)
+
+    with self.assertRaisesRegex(ValueError, "Expected integer axis"):
+      noise.build_modifier(
+          noise.uniform(0.1, 2.0, op="scale"), "cpu", broadcast_axes=True
+      )(value)
+
 
 if __name__ == "__main__":
   absltest.main()

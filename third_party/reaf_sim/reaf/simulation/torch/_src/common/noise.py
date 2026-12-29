@@ -15,6 +15,7 @@
 """Noise/distribution sampling functions for runtime sampling."""
 
 from collections.abc import Mapping
+from collections.abc import Sequence
 import dataclasses
 import math as _math
 from typing import Callable
@@ -67,7 +68,6 @@ SamplerFn = Callable[..., torch.Tensor]
 Distribution = (
     Uniform | LogUniform | Gaussian | SO3Uniform | SO3Gaussian | Outlier
 )
-ModifierFn = Callable[..., torch.Tensor]
 OperationType = Literal["add", "scale", "replace", "rotate"]
 
 
@@ -276,63 +276,6 @@ _DATACLASS_TO_SAMPLER: dict[type, SamplerFn] = {
 }
 
 
-def _get_sample_modifier(
-    sampler: SamplerFn,
-    op: OperationType = "add",
-) -> ModifierFn:
-  """Get a function that samples noise and applies it to data.
-
-  Args:
-    sampler: Sampler function: (shape, device, **kwargs) -> Tensor.
-    op: Operation to apply - "add", "scale", or "replace".
-
-  Returns:
-    Modifier function: (data, **noise_params) -> modified_data.
-  """
-  if op == "add":
-
-    def modifier(data: torch.Tensor, **kwargs) -> torch.Tensor:
-      noise = sampler(data.shape, data.device, **kwargs)
-      return data + noise.to(dtype=data.dtype)
-
-  elif op == "scale":
-
-    def modifier(data: torch.Tensor, **kwargs) -> torch.Tensor:
-      noise = sampler(data.shape, data.device, **kwargs)
-      return data * noise.to(dtype=data.dtype)
-
-  elif op == "replace":
-
-    def modifier(data: torch.Tensor, **kwargs) -> torch.Tensor:
-      return sampler(data.shape, data.device, **kwargs).to(dtype=data.dtype)
-
-  elif op == "rotate":
-
-    def modifier(data: torch.Tensor, **kwargs) -> torch.Tensor:
-      quat_shape = data.shape[:-1] + (4,)
-      q_noise = sampler(quat_shape, data.device, **kwargs).to(dtype=data.dtype)
-      if data.shape[-1] == 4:
-        q_noisy = math.quat_mul(data, q_noise)
-        return q_noisy / torch.linalg.norm(q_noisy, dim=-1, keepdim=True)
-      elif data.shape[-1] == 6:
-        r = math.rotation_6d_to_matrix(data)
-        r_noise = math.quat_to_matrix(q_noise)
-        r_noisy = torch.matmul(r, r_noise)
-        return math.rot_matrix_to_6d(r_noisy)
-      else:
-        raise ValueError(
-            "Rotation noise is only supported for 4D or 6D features, got"
-            f" {data.shape}"
-        )
-
-  else:
-    raise ValueError(
-        f"Unknown operation: {op}. Available: add, scale, replace, rotate"
-    )
-
-  return modifier
-
-
 def resolve_op(config: Noise) -> OperationType:
   """Returns the effective operation for a `Noise` config."""
   if isinstance(config.dist, (SO3Uniform, SO3Gaussian)):
@@ -340,9 +283,34 @@ def resolve_op(config: Noise) -> OperationType:
   return config.op
 
 
+def normalize_axes(axes: int | Sequence[int], ndim: int) -> frozenset[int]:
+  """Normalizes axis index(es) into a frozenset of non-negative axes.
+
+  Args:
+    axes: Axis index or sequence of axis indices (negative indices allowed).
+    ndim: Rank of the target tensor.
+
+  Returns:
+    A frozenset of normalized non-negative axis indices.
+  """
+  if isinstance(axes, (str, bytes)):
+    raise ValueError(f"Expected integer axis or sequence, got {axes!r}.")
+  raw = (axes,) if isinstance(axes, int) else tuple(axes)
+  normalized = set()
+  for axis in raw:
+    if isinstance(axis, bool) or not isinstance(axis, int):
+      raise ValueError(f"Expected integer axis, got {axis!r}.")
+    if axis < -ndim or axis >= ndim:
+      raise ValueError(f"Axis {axis} out of range for rank-{ndim} tensor.")
+    normalized.add(axis + ndim if axis < 0 else axis)
+  return frozenset(normalized)
+
+
 def build_modifier(
     config: Noise,
     device: torch.device | str,
+    *,
+    broadcast_axes: int | Sequence[int] = (),
 ) -> Callable[[torch.Tensor], torch.Tensor]:
   """Builds a fully-bound modifier function from a Noise dataclass.
 
@@ -351,33 +319,39 @@ def build_modifier(
   Args:
     config: A Noise dataclass containing distribution and op.
     device: The target device for the modifier.
+    broadcast_axes: Axis or axes along which a single random draw is broadcast.
+      Empty by default (independent draws along all axes).
 
   Returns:
     A bound modifier callable: (data: Tensor) -> Tensor.
   """
-  torch_device = torch.device(device) if isinstance(device, str) else device
-
-  dist = config.dist
   op = resolve_op(config)
-
-  if type(dist) not in _DATACLASS_TO_SAMPLER:
-    raise TypeError(
-        "Expected Distribution (Uniform, LogUniform, Gaussian), got"
-        f" {type(dist)}"
+  if op not in ("add", "scale", "replace", "rotate"):
+    raise ValueError(
+        f"Unknown operation: {op}. Available: add, scale, replace, rotate"
     )
-
-  sampler = _DATACLASS_TO_SAMPLER[type(dist)]
-  modifier_fn = _get_sample_modifier(sampler, op=op)
-  cfg_dict = dataclasses.asdict(dist)
-
-  kwargs = {}
-  for k, v in cfg_dict.items():
-    if isinstance(v, torch.Tensor):
-      v = v.to(device=torch_device)
-    kwargs[k] = v
+  bound_sampler = build_sampler(config, device)
+  raw_axes = (
+      (broadcast_axes,)
+      if isinstance(broadcast_axes, int)
+      else tuple(broadcast_axes)
+  )
 
   def _bound_modifier(data: torch.Tensor) -> torch.Tensor:
-    return modifier_fn(data, **kwargs)
+    axes = normalize_axes(raw_axes, data.ndim)
+    if op == "rotate" and (data.ndim - 1) in axes:
+      raise ValueError(
+          "broadcast_axes cannot include the last axis for rotation noise."
+      )
+    sample_shape = tuple(
+        1 if i in axes else dim for i, dim in enumerate(data.shape)
+    )
+    sample = sample_noise(
+        bound_sampler, op, sample_shape, data.dtype, data.device
+    )
+    if axes and op != "rotate":
+      sample = sample.expand(data.shape)
+    return apply_noise(data, sample, op)
 
   return _bound_modifier
 

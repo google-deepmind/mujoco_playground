@@ -37,6 +37,7 @@ Upcoming Version (not yet released)
   ``float32`` input casting across feature producers, observation lifecycle hooks, and termination checkers.
 - Added :func:`~reaf.simulation.torch.randomize_dcmotor` to randomize ``<dcmotor>`` actuator ``kp``, ``kd``, and
   bus voltage (``vmax``, optionally shared per world).
+- Added ``broadcast_axes`` to :func:`~reaf.simulation.torch.randomize_field` and ``noise.build_modifier``.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------

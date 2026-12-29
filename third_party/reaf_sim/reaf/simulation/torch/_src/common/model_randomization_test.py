@@ -740,6 +740,85 @@ class RandomizeFieldTest(parameterized.TestCase):
           kp_noise=noise.uniform(0.8, 1.2, op="scale"),
       )
 
+  def test_randomize_field_broadcast_axes(self):
+    box1_id = self.mj_model.geom("box1_geom").id
+    box2_id = self.mj_model.geom("box2_geom").id
+
+    # Rank-3 dict noise + broadcast_axes=1: shared across matched geoms.
+    model_randomization.randomize_field(
+        self.model,  # pyrefly: ignore[bad-argument-type]
+        self.spec,
+        self.device,
+        field="geom_friction",
+        pattern=("box1_geom", "box2_geom"),
+        noise={0: noise.uniform(0.1, 2.0, op="replace")},
+        broadcast_axes=1,
+    )
+    f1 = self.model.geom_friction[:, box1_id, 0]
+    f2 = self.model.geom_friction[:, box2_id, 0]
+    torch.testing.assert_close(f1, f2)
+    self.assertFalse(torch.allclose(f1, f1[:1].expand_as(f1)))
+
+    # Rank-3 non-dict noise + broadcast_axes=(1, 2): single scalar per world.
+    model_randomization.randomize_field(
+        self.model,  # pyrefly: ignore[bad-argument-type]
+        self.spec,
+        self.device,
+        field="geom_friction",
+        pattern=("box1_geom", "box2_geom"),
+        noise=noise.uniform(0.1, 2.0, op="replace"),
+        broadcast_axes=(1, 2),
+    )
+    fric = self.model.geom_friction[:]
+    torch.testing.assert_close(
+        fric[:, box1_id, :], fric[:, box1_id, :1].expand(-1, 3)
+    )
+    torch.testing.assert_close(fric[:, box1_id, :], fric[:, box2_id, :])
+
+    # Single-object match stays (nworld, 1, 3), keeping broadcast_axes=1 off axis 2.
+    model_randomization.randomize_field(
+        self.model,  # pyrefly: ignore[bad-argument-type]
+        self.spec,
+        self.device,
+        field="geom_friction",
+        pattern="box1_geom",
+        noise=noise.uniform(0.1, 2.0, op="replace"),
+        broadcast_axes=1,
+    )
+    single = self.model.geom_friction[:, box1_id, :]
+    self.assertFalse(torch.allclose(single, single[:, :1].expand(-1, 3)))
+
+    # Rank-2 body_mass + op="replace" + broadcast_axes=1 (in-place post-proc).
+    model_randomization.randomize_field(
+        self.model,  # pyrefly: ignore[bad-argument-type]
+        self.spec,
+        self.device,
+        field="body_mass",
+        pattern=("box1", "box2"),
+        noise=noise.uniform(0.5, 1.5, op="replace"),
+        broadcast_axes=1,
+    )
+    b1_id = self.mj_model.body("box1").id
+    b2_id = self.mj_model.body("box2").id
+    torch.testing.assert_close(
+        self.model.body_mass[:, b1_id], self.model.body_mass[:, b2_id]
+    )
+
+    # Dict noise rejects broadcasting across the last axis (including -1).
+    with self.assertRaisesRegex(ValueError, "last axis"):
+      model_randomization.randomize_field(
+          self.model,  # pyrefly: ignore[bad-argument-type]
+          self.spec,
+          self.device,
+          field="geom_friction",
+          pattern=("box1_geom", "box2_geom"),
+          noise={
+              0: noise.uniform(0.5, 1.5, op="scale"),
+              1: noise.uniform(0.5, 1.5, op="scale"),
+          },
+          broadcast_axes=-1,
+      )
+
 
 if __name__ == "__main__":
   absltest.main()

@@ -41,6 +41,7 @@ def randomize_field(
         None, Callable[..., None], Sequence[Callable[..., None]]
     ] = None,
     use_default_post_processors: bool = True,
+    broadcast_axes: int | Sequence[int] = (),
 ) -> None:
   """Randomize model fields using pattern-based binding.
 
@@ -60,6 +61,9 @@ def randomize_field(
       (e.g., proportional `body_inertia` scaling and preserving massless bodies
       on `body_mass`) when `custom_post_processors` is None. Ignored when
       `custom_post_processors` is provided.
+    broadcast_axes: Axis or axes of `getattr(model, field)` along which a single
+      random draw is broadcast. Empty by default (independent draws along all
+      axes).
   """
   # Parse field name to get obj_type for pattern resolution.
   prefix = field.partition("_")[0]
@@ -83,19 +87,29 @@ def randomize_field(
         raise ValueError(
             f"Field '{field}' does not support per-axis noise dict: {noise}"
         )
-    modifier = noise_module.build_modifier(noise, device)
-    result = modifier(current)
+    result = noise_module.build_modifier(
+        noise, device, broadcast_axes=broadcast_axes
+    )(current)
   elif full_tensor.ndim == 3:
     # field with shape (nworld, dim1, dim2)
     if isinstance(noise, dict):
+      broadcast_axes = tuple(
+          noise_module.normalize_axes(broadcast_axes, current.ndim)
+      )
+      if current.ndim - 1 in broadcast_axes:
+        raise ValueError(
+            "broadcast_axes cannot include the last axis when noise is a dict."
+        )
       result = current.clone()
       for axis, axis_noise in noise.items():  # randomization per-axis
-        modifier = noise_module.build_modifier(axis_noise, device)
-        result[..., axis] = modifier(current[..., axis])
+        result[..., axis] = noise_module.build_modifier(
+            axis_noise, device, broadcast_axes=broadcast_axes
+        )(current[..., axis])
     else:
       # same randomization for all axes
-      modifier = noise_module.build_modifier(noise, device)
-      result = modifier(current)
+      result = noise_module.build_modifier(
+          noise, device, broadcast_axes=broadcast_axes
+      )(current)
   else:
     raise ValueError(
         "randomize_field expects fields to have rank 2 or 3."
@@ -253,23 +267,10 @@ def randomize_dcmotor(
 
   if vmax_noise is not None:
     new_gainprm = gainprm.clone() if new_gainprm is None else new_gainprm
-    vmax_cur = gainprm[..., _DCMOTOR_VMAX_COL]
-    sample_shape = (
-        (gainprm.shape[0], 1)
-        if (shared_vmax and gainprm.ndim == 3)
-        else vmax_cur.shape
-    )
-    op = noise_module.resolve_op(vmax_noise)
-    sample = noise_module.sample_noise(
-        noise_module.build_sampler(vmax_noise, device),
-        op,
-        sample_shape,
-        vmax_cur.dtype,
-        vmax_cur.device,
-    )
-    new_gainprm[..., _DCMOTOR_VMAX_COL] = noise_module.apply_noise(
-        vmax_cur, sample.expand_as(vmax_cur), op
-    )
+    vmax_axes = 1 if (shared_vmax and gainprm.ndim == 3) else ()
+    new_gainprm[..., _DCMOTOR_VMAX_COL] = noise_module.build_modifier(
+        vmax_noise, device, broadcast_axes=vmax_axes
+    )(gainprm[..., _DCMOTOR_VMAX_COL])
 
   if new_gainprm is not None:
     bound.set("gainprm", new_gainprm, env_mask=env_mask)
