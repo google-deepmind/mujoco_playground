@@ -152,9 +152,9 @@ def g1_env(
           measurements=("pos_w", "quat_w", "lin_vel_w", "ang_vel_w"),
       ),
       "imu": config.Component(
-          motion_command.BodyTrackingDevice,
-          imu_lin_vel_sensor=g1_device.IMU_LIN_VEL_SENSOR,
-          imu_ang_vel_sensor=g1_device.IMU_ANG_VEL_SENSOR,
+          reaf_sim.ImuDevice,
+          site=g1_device.IMU_SITE,
+          measurements=("lin_vel", "ang_vel"),
       ),
       "self_collision": (
           config.Component(

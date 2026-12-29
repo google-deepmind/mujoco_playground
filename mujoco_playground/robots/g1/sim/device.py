@@ -213,8 +213,7 @@ OTHER_CONDIM = 1
 SOFT_JOINT_POS_LIMIT_FACTOR = 0.9
 
 ROOT_BODY_NAME = "pelvis"
-IMU_LIN_VEL_SENSOR = "imu_lin_vel"
-IMU_ANG_VEL_SENSOR = "imu_ang_vel"
+IMU_SITE = "imu_in_pelvis"
 ENCODER_BIAS_RANGE: tuple[float, float] = (-0.01, 0.01)
 
 G1_XML_URI = "github:google-deepmind/mujoco_menagerie/unitree_g1/g1_mjlab.xml"

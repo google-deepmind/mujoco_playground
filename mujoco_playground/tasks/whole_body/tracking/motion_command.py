@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Body tracking device and motion reference feature producer for REAF."""
+"""Motion reference feature producer for REAF."""
 
 from collections.abc import Mapping
 import math
@@ -20,10 +20,8 @@ import math
 from dm_env import specs
 from mujoco_playground.tasks.whole_body.tracking import motion_loader
 import numpy as np
-from reaf.simulation.torch import device as reaf_device
 from reaf.simulation.torch import feature_producer
 from reaf.simulation.torch import math as pg_math
-from reaf.simulation.torch import simulator as simulator_module
 import torch
 
 
@@ -81,63 +79,6 @@ class SharedMotionState:
     self.root_pos: torch.Tensor | None = None
     self.root_quat: torch.Tensor | None = None
     self.joint_pos: torch.Tensor | None = None
-
-
-class BodyTrackingDevice(reaf_device.Device):
-  """DeviceLayer entity exposing base IMU velocimeter and gyro readings."""
-
-  def __init__(
-      self,
-      *,
-      name: str = "",
-      imu_lin_vel_sensor: str = "imu_lin_vel",
-      imu_ang_vel_sensor: str = "imu_ang_vel",
-  ) -> None:
-    self._name = name
-    self._imu_lin_vel_sensor = imu_lin_vel_sensor
-    self._imu_ang_vel_sensor = imu_ang_vel_sensor
-
-    self._imu_lin_adr: int = 0
-    self._imu_ang_adr: int = 0
-
-  @property
-  def name(self) -> str:
-    return self._name
-
-  def initialize(self, simulator: simulator_module.Simulator) -> None:
-    mj_model = simulator.mj_model
-    self._imu_lin_adr = int(mj_model.sensor(self._imu_lin_vel_sensor).adr[0])
-    self._imu_ang_adr = int(mj_model.sensor(self._imu_ang_vel_sensor).adr[0])
-
-  def reset(
-      self,
-      simulator: simulator_module.Simulator,
-      env_mask: torch.Tensor | None = None,
-  ) -> None:
-    del simulator, env_mask
-
-  def substep_measurements_spec(self) -> Mapping[str, specs.Array]:
-    f32 = np.float32
-    return {
-        f"{self._name}/lin_vel": specs.Array(shape=(3,), dtype=f32),
-        f"{self._name}/ang_vel": specs.Array(shape=(3,), dtype=f32),
-    }
-
-  def get_measurements(
-      self,
-      simulator: simulator_module.Simulator,
-  ) -> Mapping[str, torch.Tensor]:
-    data = simulator.data
-    base_lin_vel = data.sensordata[
-        :, self._imu_lin_adr : self._imu_lin_adr + 3
-    ].float()
-    base_ang_vel = data.sensordata[
-        :, self._imu_ang_adr : self._imu_ang_adr + 3
-    ].float()
-    return {
-        f"{self._name}/lin_vel": base_lin_vel,
-        f"{self._name}/ang_vel": base_ang_vel,
-    }
 
 
 class MotionReferenceProducer(feature_producer.FeatureProducer):

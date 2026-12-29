@@ -33,6 +33,7 @@ from reaf.simulation.torch._src.common import functional_observation
 from reaf.simulation.torch._src.common import functional_reset
 from reaf.simulation.torch._src.common import functional_reward
 from reaf.simulation.torch._src.common import functional_termination
+from reaf.simulation.torch._src.common import imu_device
 from reaf.simulation.torch._src.common import inside_site_device
 from reaf.simulation.torch._src.common import math
 from reaf.simulation.torch._src.common import model_randomization
@@ -76,6 +77,7 @@ from reaf.simulation.torch._src.common.functional_reward import FunctionalReward
 from reaf.simulation.torch._src.common.functional_reward import PassthroughRewardProvider
 from reaf.simulation.torch._src.common.functional_termination import FunctionalTerminationChecker
 from reaf.simulation.torch._src.common.functional_termination import TerminationResult
+from reaf.simulation.torch._src.common.imu_device import ImuDevice
 from reaf.simulation.torch._src.common.inside_site_device import InsideSiteDevice
 from reaf.simulation.torch._src.common.model_randomization import randomize_actuator_gains
 from reaf.simulation.torch._src.common.model_randomization import randomize_dcmotor
