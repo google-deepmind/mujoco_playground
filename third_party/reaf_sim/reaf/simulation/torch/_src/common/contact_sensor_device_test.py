@@ -307,6 +307,169 @@ class ContactSensorDeviceTest(parameterized.TestCase):
         m["contact/force_history"][:, :, 1:], before[:, :, :-1]
     )
 
+  def test_multi_target_regex_refname_reduction(self) -> None:
+    xml = """
+    <mujoco>
+      <worldbody>
+        <geom name="floor" type="plane" size="5 5 0.1"/>
+        <geom name="pad_a" type="box" pos="-0.3 0 0.05" size="0.15 0.3 0.05"/>
+        <geom name="pad_b" type="box" pos="0.3 0 0.05" size="0.15 0.3 0.05"/>
+        <body name="left_box" pos="-0.3 -0.15 0.19">
+          <freejoint/>
+          <geom name="left_geom" type="box" size="0.1 0.1 0.1" mass="1"/>
+        </body>
+        <body name="right_box" pos="0.3 -0.15 0.19">
+          <freejoint/>
+          <geom name="right_geom" type="box" size="0.1 0.1 0.1" mass="1"/>
+        </body>
+        <body name="bridge_box" pos="0 0.15 0.19">
+          <freejoint/>
+          <geom name="bridge_geom" type="box" size="0.25 0.05 0.1" mass="1"/>
+        </body>
+      </worldbody>
+    </mujoco>
+    """
+    spec = mujoco.MjSpec.from_string(xml)
+    boxes = ("left_box", "right_box", "bridge_box")
+    pad_sensor = contact_sensor_device.ContactSensorDevice(
+        name="pads",
+        fields=("found", "force"),
+    )
+    pad_sensor.configure_spec(
+        spec,
+        objtype="body",
+        objname=boxes,
+        reftype="geom",
+        refname="pad_.*",
+        reduce="netforce",
+    )
+    pad_a_sensor = contact_sensor_device.ContactSensorDevice(
+        name="pad_a",
+        fields=("found", "force"),
+    )
+    pad_a_sensor.configure_spec(
+        spec,
+        objtype="body",
+        objname=boxes,
+        reftype="geom",
+        refname="pad_a",
+        reduce="netforce",
+    )
+    pad_b_sensor = contact_sensor_device.ContactSensorDevice(
+        name="pad_b",
+        fields=("found", "force"),
+    )
+    pad_b_sensor.configure_spec(
+        spec,
+        objtype="body",
+        objname=boxes,
+        reftype="geom",
+        refname="pad_b",
+        reduce="netforce",
+    )
+    floor_sensor = contact_sensor_device.ContactSensorDevice(
+        name="floor_only",
+        fields=("found",),
+    )
+    floor_sensor.configure_spec(
+        spec,
+        objtype="body",
+        objname=boxes,
+        reftype="geom",
+        refname=("floor",),
+    )
+
+    sim = simulator_module.Simulator(
+        mj_spec=spec, nworld=1, xpu_device="cpu", impl=types.Impl.CPP
+    )
+    for dev in (pad_sensor, pad_a_sensor, pad_b_sensor, floor_sensor):
+      dev.initialize(sim)
+    sim.forward()
+
+    self.assertEqual(
+        pad_sensor.substep_measurements_spec()["pads/found"].shape, (3, 1)
+    )
+    m_pads = pad_sensor.get_measurements(sim)
+    m_pad_a = pad_a_sensor.get_measurements(sim)
+    m_pad_b = pad_b_sensor.get_measurements(sim)
+    m_floor = floor_sensor.get_measurements(sim)
+
+    # bridge_box touches both pads; multi-ref matches sum of per-pad sensors.
+    self.assertGreater(float(m_pad_a["pad_a/found"][0, 2, 0]), 0.0)
+    self.assertGreater(float(m_pad_b["pad_b/found"][0, 2, 0]), 0.0)
+    torch.testing.assert_close(
+        m_pads["pads/found"],
+        m_pad_a["pad_a/found"] + m_pad_b["pad_b/found"],
+    )
+    torch.testing.assert_close(
+        m_pads["pads/force"],
+        m_pad_a["pad_a/force"] + m_pad_b["pad_b/force"],
+    )
+    for i in range(3):
+      self.assertGreater(float(m_pads["pads/found"][0, i, 0]), 0.0)
+      self.assertGreater(float(m_pads["pads/force"][0, i].norm()), 0.5)
+      self.assertEqual(float(m_floor["floor_only/found"][0, i, 0]), 0.0)
+
+  def test_reduce_multi_ref_data_masks_inactive_dist(self) -> None:
+    # (nworld=1, n_sensors=3, n_refs=2, dims=[found, dist]):
+    # sensor 0: ref 0 active (dist=+0.02), ref 1 inactive (dist=0.0).
+    # sensor 1: both refs active (found=2, dist=+0.03 and found=1, dist=-0.01).
+    # sensor 2: both refs inactive (dist=0.0).
+    raw = torch.tensor([[
+        [[1.0, 0.02], [0.0, 0.0]],
+        [[2.0, 0.03], [1.0, -0.01]],
+        [[0.0, 0.0], [0.0, 0.0]],
+    ]])
+    reduced = contact_sensor_device._reduce_multi_ref_data(
+        raw, {"found": slice(0, 1), "dist": slice(1, 2)}
+    )
+    torch.testing.assert_close(
+        reduced, torch.tensor([[[1.0, 0.02], [3.0, -0.01], [0.0, 0.0]]])
+    )
+
+  def test_multi_target_refname_validation_errors(self) -> None:
+    with self.assertRaisesRegex(ValueError, "requires 'found'"):
+      contact_sensor_device._validate_multi_ref_config(("dist",), "mindist")
+    with self.assertRaisesRegex(ValueError, "requires reduce='mindist'"):
+      contact_sensor_device._validate_multi_ref_config(
+          ("found", "dist"), "netforce"
+      )
+    for field in ("pos", "normal", "tangent", "torque"):
+      with self.assertRaisesRegex(ValueError, "non-additive fields"):
+        contact_sensor_device._validate_multi_ref_config(
+            ("found", field), "netforce"
+        )
+    with self.assertRaisesRegex(ValueError, "requires reduce='netforce'"):
+      contact_sensor_device._validate_multi_ref_config(
+          ("found", "force"), "none"
+      )
+
+    xml = """
+    <mujoco>
+      <worldbody>
+        <body name="box"><geom type="box" size="0.1 0.1 0.1"/></body>
+        <body name="parent">
+          <geom type="box" size="0.1 0.1 0.1"/>
+          <body name="child">
+            <geom type="box" size="0.05 0.05 0.05"/>
+          </body>
+        </body>
+      </worldbody>
+    </mujoco>
+    """
+    spec = mujoco.MjSpec.from_string(xml)
+    dev = contact_sensor_device.ContactSensorDevice(
+        name="overlap", fields=("found",)
+    )
+    with self.assertRaisesRegex(ValueError, "overlapping bodies"):
+      dev.configure_spec(
+          spec,
+          objtype="body",
+          objname="box",
+          reftype="xbody",
+          refname=("parent", "child"),
+      )
+
 
 if __name__ == "__main__":
   absltest.main()

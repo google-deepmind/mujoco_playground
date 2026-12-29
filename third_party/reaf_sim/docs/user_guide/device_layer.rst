@@ -125,7 +125,10 @@ Built-in devices
   - :class:`~reaf.simulation.torch.InsideSiteDevice`: Performs spatial containment queries to test whether points or
     bodies reside inside volumetric site bounds.
   - :class:`~reaf.simulation.torch.ContactSensorDevice`: Captures contact forces, normal pressures, and collision
-    impulses between bodies or geom pairs.
+    impulses between bodies or geom pairs. Both ``objname`` and ``refname`` accept regex patterns or name sequences;
+    when ``refname`` matches multiple targets, readings are reduced across refs to preserve ``(nworld, N, dim)``
+    (``sum`` for ``found``, masked ``amin`` for ``dist`` when paired with ``found`` under ``reduce="mindist"``, and
+    world-frame ``sum`` for ``force`` under ``reduce="netforce"``; use separate sensors for ``force`` and ``dist``).
   - :class:`~reaf.simulation.torch.TactileDevice`: Attaches a ``mjSENS_TACTILE`` sensor with optional post-processing.
   - :class:`~reaf.simulation.torch.MeasurementDevice`: Evaluates custom callable or :class:`~reaf.simulation.torch.Term`
     functions over ``(model, data)`` for simulation-only state measurements.

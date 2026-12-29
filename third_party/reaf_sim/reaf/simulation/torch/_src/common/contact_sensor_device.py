@@ -18,6 +18,8 @@ Uses MuJoCo naming: objtype/objname for primary, reftype/refname for secondary.
 """
 
 from collections.abc import Mapping
+from collections.abc import Sequence
+import logging
 from typing import Literal
 from typing import override
 
@@ -28,6 +30,8 @@ from reaf.simulation.torch._src.core import device
 from reaf.simulation.torch._src.core import mujoco_types
 from reaf.simulation.torch._src.core import simulator as simulator_module
 import torch
+
+_logger = logging.getLogger(__name__)
 
 # Contact data field bit indices (from MuJoCo contact sensor).
 _CONTACT_DATA_MAP = {
@@ -73,6 +77,69 @@ ContactField = Literal[
 ]
 
 
+def _validate_multi_ref_config(
+    fields: tuple[ContactField, ...], reduce: ReduceMode
+) -> None:
+  """Validates fields and reduce mode when reducing across multiple refs.
+
+  Multi-ref reduction uses masked amin for dist (requiring reduce="mindist") and
+  sums force across refs in world frame (requiring reduce="netforce"), so
+  "force" and "dist" need separate multi-ref sensors. Other reduce modes report
+  per-contact normal/tangent frames, and summing torque across separate contact
+  centroids drops induced moment arms.
+  """
+  if "dist" in fields and "found" not in fields:
+    raise ValueError(
+        "Multi-target refname with 'dist' requires 'found' in fields so"
+        " inactive targets can be masked."
+    )
+  if "dist" in fields and reduce != "mindist":
+    raise ValueError(
+        "Multi-target refname with 'dist' requires reduce='mindist', got"
+        f" {reduce!r}."
+    )
+  unsupported = set(fields) & {"pos", "normal", "tangent", "torque"}
+  if unsupported:
+    raise ValueError(
+        "Multi-target refname does not support non-additive fields:"
+        f" {sorted(unsupported)}."
+    )
+  if "force" in fields and reduce != "netforce":
+    raise ValueError(
+        "Multi-target refname with 'force' requires"
+        f" reduce='netforce', got {reduce!r}."
+    )
+
+
+def _validate_disjoint_xbodies(
+    spec: mujoco.MjSpec, body_names: Sequence[str]
+) -> None:
+  selected = set(body_names)
+  for name in body_names:
+    parent = spec.body(name).parent
+    while parent is not None:
+      if parent.name and parent.name in selected:
+        raise ValueError(
+            "Multi-target reftype='xbody' matched overlapping bodies"
+            f" {parent.name!r} and {name!r}; use disjoint bodies or"
+            " reftype='body'/'geom'."
+        )
+      parent = parent.parent
+
+
+def _reduce_multi_ref_data(
+    raw: torch.Tensor, field_slices: Mapping[str, slice]
+) -> torch.Tensor:
+  """Reduces `(nworld, n_sensors, n_refs, total_dims)` across `n_refs`."""
+  reduced = raw.sum(dim=2)
+  if "dist" in field_slices:
+    s_dist = field_slices["dist"]
+    active = raw[..., field_slices["found"]] > 0.0
+    min_dist = torch.where(active, raw[..., s_dist], float("inf")).amin(dim=2)
+    reduced[..., s_dist] = torch.where(active.any(dim=2), min_dist, 0.0)
+  return reduced
+
+
 class ContactSensorDevice(device.Device):
   """Contact sensors with pattern matching and configurable fields.
 
@@ -88,20 +155,33 @@ class ContactSensorDevice(device.Device):
       spec: mujoco.MjSpec,
       *,
       objtype: ObjType,
-      objname: str | tuple[str, ...],
+      objname: str | Sequence[str],
       reftype: ObjType | None = None,
-      refname: str | None = None,
+      refname: str | Sequence[str] | None = None,
       reduce: ReduceMode = "none",
       num: int = 1,
   ) -> mujoco.MjSpec:
     """Add contact sensors to the spec via pattern matching.
+
+    When `refname` matches `M > 1` targets, creates `N * M` MuJoCo contact
+    sensors and reduces across the `M` refs so outputs keep shape
+    `(nworld, N, dim)`:
+
+    - `found`: `sum` across refs (any `reduce` mode).
+    - `dist`: masked `amin` over active refs (`found > 0`, else `0.0`);
+      requires `"found"` in `fields` and `reduce="mindist"` (so `"force"` and
+      `"dist"` need separate multi-ref sensors).
+    - `force`: world-frame `sum` across refs; requires `reduce="netforce"`
+      (other modes report per-contact surface frames).
+    - `pos`, `normal`, `tangent`, `torque`: not supported when `M > 1`.
 
     Args:
       spec: MjSpec to modify.
       objtype: "geom", "body", or "xbody".
       objname: Name(s) to match on obj side (exact or regex pattern).
       reftype: "geom", "body", or "xbody" (None = any).
-      refname: Name to match on ref side (None = any).
+      refname: Name(s) to match on ref side (exact or regex pattern; None =
+        any).
       reduce: Reduction mode for multiple contacts.
       num: How many contacts to report.
     """
@@ -119,21 +199,51 @@ class ContactSensorDevice(device.Device):
     intprm = [field_bits, reduce_mode, num]
     self._sensor_names = []
 
+    mj_reftype = (
+        _OBJTYPE_MAP[reftype]
+        if reftype is not None and refname is not None
+        else None
+    )
+    if mj_reftype is not None and refname is not None:
+      resolved_refs = mujoco_types.resolve_names(spec, mj_reftype, refname)
+      self._n_refs = len(resolved_refs)
+      if self._n_refs > 1:
+        _validate_multi_ref_config(fields, reduce)
+        if reftype == "xbody":
+          _validate_disjoint_xbodies(spec, resolved_refs)
+      ref_names: Sequence[str | None] = resolved_refs
+    else:
+      self._n_refs = 1
+      ref_names = (None,)
+
     for obj_name in obj_names:
-      sensor_name = f"{self._name}/{obj_name}"
-      self._sensor_names.append(sensor_name)
-      kwargs = {
-          "name": sensor_name,
-          "type": mujoco.mjtSensor.mjSENS_CONTACT,
-          "objtype": mj_objtype,
-          "objname": obj_name,
-          "intprm": intprm,
-      }
-      if reftype is not None and refname is not None:
-        kwargs["reftype"] = _OBJTYPE_MAP[reftype]
-        # TODO: maybe support pattern matching for refname
-        kwargs["refname"] = refname
-      spec.add_sensor(**kwargs)
+      for ref_name in ref_names:
+        sensor_name = (
+            f"{self._name}/{obj_name}"
+            if self._n_refs == 1
+            else f"{self._name}/{obj_name}__{ref_name}"
+        )
+        self._sensor_names.append(sensor_name)
+        sensor = spec.add_sensor(
+            name=sensor_name,
+            type=mujoco.mjtSensor.mjSENS_CONTACT,
+            objtype=mj_objtype,
+            objname=obj_name,
+            intprm=intprm,
+        )
+        if mj_reftype is not None and ref_name is not None:
+          sensor.reftype = mj_reftype
+          sensor.refname = ref_name
+
+    if self._n_refs > 1:
+      _logger.info(
+          "ContactSensorDevice %r: created %d MuJoCo contact sensors"
+          " (%d obj x %d ref).",
+          self._name,
+          len(self._sensor_names),
+          len(obj_names),
+          self._n_refs,
+      )
 
     return spec
 
@@ -183,6 +293,7 @@ class ContactSensorDevice(device.Device):
     # Set in initialize().
     self._sensor_indices: torch.Tensor | None = None
     self._n_sensors: int = 0
+    self._n_refs: int = 1
     # [nworld, n_sensors, history_length, total_dims]
     self._history: torch.Tensor | None = None
 
@@ -196,12 +307,11 @@ class ContactSensorDevice(device.Device):
     data = simulator.data
     # Collect all sensordata indices for matching sensors.
     indices = []
-    self._n_sensors = 0
     for sensor_name in self._sensor_names:
       sensor = mj_model.sensor(sensor_name)
       adr = int(sensor.adr[0])
       indices.extend(range(adr, adr + self._total_dims))
-      self._n_sensors += 1
+    self._n_sensors = len(self._sensor_names) // self._n_refs
 
     # Build index tensor on same device as data.
     device = data.sensordata.device
@@ -306,4 +416,7 @@ class ContactSensorDevice(device.Device):
       self, simulator: simulator_module.Simulator
   ) -> torch.Tensor:
     flat = simulator.data.sensordata[:, self._sensor_indices]
-    return flat.view(-1, self._n_sensors, self._total_dims)
+    if self._n_refs == 1:
+      return flat.view(-1, self._n_sensors, self._total_dims)
+    raw = flat.view(-1, self._n_sensors, self._n_refs, self._total_dims)
+    return _reduce_multi_ref_data(raw, self._field_slices)

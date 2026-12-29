@@ -73,7 +73,7 @@ def get_spec_by_obj_type(
 def resolve_names(
     spec: mujoco.MjSpec,
     objtype: mujoco.mjtObj,
-    pattern: str | tuple[str, ...],
+    pattern: str | Sequence[str],
 ) -> list[str]:
   """Resolves names from spec via full-name regex matching.
 
