@@ -8,6 +8,7 @@ MuJoCo Playground follows `MuJoCo's semantic versioning
 Upcoming Version
 ----------------
 
+- Added Franka FR3 Duo bimanual simulation model and device (``robots/fr3_duo``).
 - Added modular Robotiq 2F-85 parallel-jaw gripper simulation model and device (``robots/robotiq_2f85``).
 - Added an opt-in, visual-only ``theme="holiday"`` option to the ``box_taping`` evaluation task.
 - Added CPU IPC deformable cardboard box taping evaluation tasks (``box_taping/easy/dual_yam`` and ``box_taping/hard/dual_yam``)

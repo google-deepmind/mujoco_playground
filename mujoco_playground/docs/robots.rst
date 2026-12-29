@@ -23,6 +23,10 @@ Supported Robots
       - ``sim``, ``real``
       - ``--extra yam``
       - 6-DoF + gripper arm with wrist camera.
+    * - **Franka FR3 Duo** (``robots/fr3_duo``)
+      - ``sim``
+      - —
+      - Dual 7-DoF arms on bimanual mount with stereo head and wrist cameras (composable with ``robots/robotiq_2f85``).
     * - **Robotiq 2F-85** (``robots/robotiq_2f85``)
       - ``sim``
       - —
