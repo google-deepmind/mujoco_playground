@@ -626,6 +626,59 @@ class RuntimeTest(parameterized.TestCase):
     m = dev.get_measurements(sim)
     torch.testing.assert_close(m["dc/joint_acc"], sim.data.qacc[:, :1])
 
+  @parameterized.parameters(types.Impl.CPP, types.Impl.WARP)
+  def test_ball_joint_qpos_and_qvel_spans(self, impl: types.Impl):
+    """Joint actuators on ball joints expose all 4 qpos and 3 qvel elements."""
+    nworld = 1 if impl == types.Impl.CPP else 2
+    xml = """
+    <mujoco>
+      <worldbody>
+        <body>
+          <joint name="shoulder" type="ball"/>
+          <geom size="0.1"/>
+          <body pos="0 0 -0.2">
+            <joint name="elbow" type="hinge" axis="0 1 0"/>
+            <geom size="0.1"/>
+          </body>
+        </body>
+      </worldbody>
+      <actuator>
+        <motor name="shoulder_act" joint="shoulder" gear="1 0 0"/>
+        <motor name="elbow_act" joint="elbow"/>
+      </actuator>
+    </mujoco>
+    """
+    dev, sim = self._make_sim_with_actuator(
+        xml,
+        impl,
+        ["shoulder_act", "elbow_act"],
+        measurements=["joint_pos", "joint_vel"],
+        nworld=nworld,
+    )
+    specs_dict = dev.substep_measurements_spec()
+    self.assertEqual(specs_dict["dc/joint_pos"].shape, (5,))
+    self.assertEqual(specs_dict["dc/joint_vel"].shape, (4,))
+
+    qpos = torch.tensor(
+        [[0.0, 1.0, 0.0, 0.0, 0.4]] * nworld,
+        dtype=torch.float32,
+        device=sim.data.qpos.device,
+    )
+    qvel = torch.tensor(
+        [[0.1, 0.2, 0.3, -0.5]] * nworld,
+        dtype=torch.float32,
+        device=sim.data.qvel.device,
+    )
+    sim.data.qpos[:] = qpos
+    sim.data.qvel[:] = qvel
+    m = dev.get_measurements(sim)
+    np.testing.assert_allclose(
+        m["dc/joint_pos"].cpu().numpy(), qpos.cpu().numpy(), rtol=1e-5
+    )
+    np.testing.assert_allclose(
+        m["dc/joint_vel"].cpu().numpy(), qvel.cpu().numpy(), rtol=1e-5
+    )
+
 
 if __name__ == "__main__":
   absltest.main()

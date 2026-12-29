@@ -26,6 +26,13 @@ from reaf.simulation.torch._src.core import device
 from reaf.simulation.torch._src.core import simulator as simulator_module
 import torch
 
+_JOINT_WIDTHS: dict[mujoco.mjtJoint, tuple[int, int]] = {
+    mujoco.mjtJoint.mjJNT_FREE: (7, 6),
+    mujoco.mjtJoint.mjJNT_BALL: (4, 3),
+    mujoco.mjtJoint.mjJNT_SLIDE: (1, 1),
+    mujoco.mjtJoint.mjJNT_HINGE: (1, 1),
+}
+
 
 class ActuatorDevice(device.Device):
   """Actuate joints, tendons, or sites using existing MJCF actuators."""
@@ -191,9 +198,14 @@ class ActuatorDevice(device.Device):
           mujoco.mjtTrn.mjTRN_JOINT,
           mujoco.mjtTrn.mjTRN_JOINTINPARENT,
       ):
-        joint_id = mj_model.actuator_trnid[act.id, 0]
-        joint_qpos_ids.append(mj_model.jnt_qposadr[joint_id])
-        joint_qvel_ids.append(mj_model.jnt_dofadr[joint_id])
+        joint_id = int(mj_model.actuator_trnid[act.id, 0])
+        qpos_width, dof_width = _JOINT_WIDTHS[
+            mujoco.mjtJoint(mj_model.jnt_type[joint_id])
+        ]
+        qpos_adr = int(mj_model.jnt_qposadr[joint_id])
+        dof_adr = int(mj_model.jnt_dofadr[joint_id])
+        joint_qpos_ids.extend(range(qpos_adr, qpos_adr + qpos_width))
+        joint_qvel_ids.extend(range(dof_adr, dof_adr + dof_width))
         joint_name = mj_model.joint(joint_id).name
         self._joints.append(mj_spec.joint(joint_name))
       elif trntype == mujoco.mjtTrn.mjTRN_TENDON:

@@ -163,7 +163,9 @@ class ArticulatedDeviceTest(parameterized.TestCase):
         xpu_device=xpu_device,
     )
     all_joints = articulated_device.ArticulatedDevice(
-        name="all", measurements=["joint_range"], xpu_device=xpu_device
+        name="all",
+        measurements=["joint_range", "home_qpos"],
+        xpu_device=xpu_device,
     )
     elbow = articulated_device.ArticulatedDevice(
         name="elbow",
@@ -179,6 +181,9 @@ class ArticulatedDeviceTest(parameterized.TestCase):
     )
     self.assertEqual(
         elbow.substep_measurements_spec()["elbow/joint_range"].shape, (1, 2)
+    )
+    np.testing.assert_allclose(
+        all_joints.home_qpos.cpu().numpy(), [1.0, 0.0, 0.0, 0.0, 0.0], rtol=1e-6
     )
     np.testing.assert_allclose(
         all_joints.get_measurements(sim)["all/joint_range"].cpu().numpy(),

@@ -102,10 +102,14 @@ class ArticulatedDevice(device.Device):
       # Trigger lazy tiling of jnt_range before CUDA graph capture.
       _ = self._bound_model.range
 
-    nq = self._bound_joints.qpos.shape[1]
     nv = self._bound_joints.qvel.shape[1]
     if self._home_qpos is None:
-      self._home_qpos = torch.zeros(nq, device=self._xpu_device)
+      qpos0 = torch.as_tensor(
+          simulator.mj_model.qpos0,
+          dtype=torch.float32,
+          device=self._xpu_device,
+      )
+      self._home_qpos = qpos0[self._bound_joints.qpos_id.to(dtype=torch.long)]
     if self._home_qvel is None:
       self._home_qvel = torch.zeros(nv, device=self._xpu_device)
 
