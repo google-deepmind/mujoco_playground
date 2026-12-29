@@ -113,6 +113,8 @@ Built-in devices
 
 - **Bodies**:
 
+  - :class:`~reaf.simulation.torch.BodyStateDevice`: Exposes batched simulation-only world- and body-frame kinematics
+    (position, orientation, linear/angular velocity, projected gravity) and body masses for one or more bodies.
   - :class:`~reaf.simulation.torch.FreeDevice`: Manages 6-DoF free-floating bodies (positions, orientations, and
     linear/angular velocities).
   - :class:`~reaf.simulation.torch.MocapDevice`: Controls kinematic motion targets and mocap bodies for Cartesian

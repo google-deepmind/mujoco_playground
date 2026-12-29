@@ -19,6 +19,7 @@ from reaf.simulation.torch._src.common import action_history
 from reaf.simulation.torch._src.common import actuator_device
 from reaf.simulation.torch._src.common import articulated_device
 from reaf.simulation.torch._src.common import batched_camera_device
+from reaf.simulation.torch._src.common import body_state_device
 from reaf.simulation.torch._src.common import camera_device
 from reaf.simulation.torch._src.common import clock_device
 from reaf.simulation.torch._src.common import contact_sensor_device
@@ -52,6 +53,7 @@ from reaf.simulation.torch._src.common.action_history import ActionHistory
 from reaf.simulation.torch._src.common.actuator_device import ActuatorDevice
 from reaf.simulation.torch._src.common.articulated_device import ArticulatedDevice
 from reaf.simulation.torch._src.common.batched_camera_device import BatchedMujocoCameraDevice
+from reaf.simulation.torch._src.common.body_state_device import BodyStateDevice
 from reaf.simulation.torch._src.common.camera_device import CameraDevice
 from reaf.simulation.torch._src.common.clock_device import ClockDevice
 from reaf.simulation.torch._src.common.contact_sensor_device import ContactField

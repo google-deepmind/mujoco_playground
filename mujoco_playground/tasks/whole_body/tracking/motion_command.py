@@ -84,29 +84,19 @@ class SharedMotionState:
 
 
 class BodyTrackingDevice(reaf_device.Device):
-  """DeviceLayer entity exposing tracked body poses, velocities, and IMU data.
-
-  Reads world-frame body positions, orientations, linear velocities at body
-  frame origins, angular velocities, and base IMU velocimeter/gyro readings
-  from the simulator.
-  """
+  """DeviceLayer entity exposing base IMU velocimeter and gyro readings."""
 
   def __init__(
       self,
       *,
       name: str = "",
-      body_names: tuple[str, ...],
       imu_lin_vel_sensor: str = "imu_lin_vel",
       imu_ang_vel_sensor: str = "imu_ang_vel",
   ) -> None:
     self._name = name
-    self._body_names = tuple(body_names)
-    self._num_bodies = len(self._body_names)
     self._imu_lin_vel_sensor = imu_lin_vel_sensor
     self._imu_ang_vel_sensor = imu_ang_vel_sensor
 
-    self._body_ids: torch.Tensor | None = None
-    self._body_rootids: torch.Tensor | None = None
     self._imu_lin_adr: int = 0
     self._imu_ang_adr: int = 0
 
@@ -116,14 +106,6 @@ class BodyTrackingDevice(reaf_device.Device):
 
   def initialize(self, simulator: simulator_module.Simulator) -> None:
     mj_model = simulator.mj_model
-    device = simulator.data.qpos.device
-    body_ids = [int(mj_model.body(n).id) for n in self._body_names]
-    self._body_ids = torch.tensor(body_ids, dtype=torch.long, device=device)
-    self._body_rootids = torch.tensor(
-        [int(mj_model.body_rootid[i]) for i in body_ids],
-        dtype=torch.long,
-        device=device,
-    )
     self._imu_lin_adr = int(mj_model.sensor(self._imu_lin_vel_sensor).adr[0])
     self._imu_ang_adr = int(mj_model.sensor(self._imu_ang_vel_sensor).adr[0])
 
@@ -135,15 +117,10 @@ class BodyTrackingDevice(reaf_device.Device):
     del simulator, env_mask
 
   def substep_measurements_spec(self) -> Mapping[str, specs.Array]:
-    nb = self._num_bodies
     f32 = np.float32
     return {
-        f"{self._name}/body_pos_w": specs.Array(shape=(nb, 3), dtype=f32),
-        f"{self._name}/body_quat_w": specs.Array(shape=(nb, 4), dtype=f32),
-        f"{self._name}/body_lin_vel_w": specs.Array(shape=(nb, 3), dtype=f32),
-        f"{self._name}/body_ang_vel_w": specs.Array(shape=(nb, 3), dtype=f32),
-        f"{self._name}/base_lin_vel": specs.Array(shape=(3,), dtype=f32),
-        f"{self._name}/base_ang_vel": specs.Array(shape=(3,), dtype=f32),
+        f"{self._name}/lin_vel": specs.Array(shape=(3,), dtype=f32),
+        f"{self._name}/ang_vel": specs.Array(shape=(3,), dtype=f32),
     }
 
   def get_measurements(
@@ -151,14 +128,6 @@ class BodyTrackingDevice(reaf_device.Device):
       simulator: simulator_module.Simulator,
   ) -> Mapping[str, torch.Tensor]:
     data = simulator.data
-    body_pos = data.xpos[:, self._body_ids].float()
-    body_quat = data.xquat[:, self._body_ids].float()
-    cvel = data.cvel[:, self._body_ids].float()
-    ref_com = data.subtree_com[:, self._body_rootids].float()
-    body_ang_vel = cvel[..., :3]
-    body_lin_vel = cvel[..., 3:] - torch.cross(
-        body_ang_vel, ref_com - body_pos, dim=-1
-    )
     base_lin_vel = data.sensordata[
         :, self._imu_lin_adr : self._imu_lin_adr + 3
     ].float()
@@ -166,12 +135,8 @@ class BodyTrackingDevice(reaf_device.Device):
         :, self._imu_ang_adr : self._imu_ang_adr + 3
     ].float()
     return {
-        f"{self._name}/body_pos_w": body_pos,
-        f"{self._name}/body_quat_w": body_quat,
-        f"{self._name}/body_lin_vel_w": body_lin_vel,
-        f"{self._name}/body_ang_vel_w": body_ang_vel,
-        f"{self._name}/base_lin_vel": base_lin_vel,
-        f"{self._name}/base_ang_vel": base_ang_vel,
+        f"{self._name}/lin_vel": base_lin_vel,
+        f"{self._name}/ang_vel": base_ang_vel,
     }
 
 
@@ -435,10 +400,10 @@ class MotionReferenceProducer(feature_producer.FeatureProducer):
   def required_features_keys(self) -> set[str]:
     bt = self._body_tracking_name
     return {
-        f"{bt}/body_pos_w",
-        f"{bt}/body_quat_w",
-        f"{bt}/body_lin_vel_w",
-        f"{bt}/body_ang_vel_w",
+        f"{bt}/pos_w",
+        f"{bt}/quat_w",
+        f"{bt}/lin_vel_w",
+        f"{bt}/ang_vel_w",
     }
 
   def _update_state(
@@ -482,10 +447,10 @@ class MotionReferenceProducer(feature_producer.FeatureProducer):
       self, required_features: Mapping[str, torch.Tensor]
   ) -> Mapping[str, torch.Tensor]:
     bt = self._body_tracking_name
-    body_pos = required_features[f"{bt}/body_pos_w"].float()
-    body_quat = required_features[f"{bt}/body_quat_w"].float()
-    body_lin_vel = required_features[f"{bt}/body_lin_vel_w"].float()
-    body_ang_vel = required_features[f"{bt}/body_ang_vel_w"].float()
+    body_pos = required_features[f"{bt}/pos_w"].float()
+    body_quat = required_features[f"{bt}/quat_w"].float()
+    body_lin_vel = required_features[f"{bt}/lin_vel_w"].float()
+    body_ang_vel = required_features[f"{bt}/ang_vel_w"].float()
 
     anchor_pos = body_pos[:, self._anchor_index]
     anchor_quat = body_quat[:, self._anchor_index]

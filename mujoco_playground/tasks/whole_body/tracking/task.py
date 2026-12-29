@@ -147,8 +147,12 @@ def g1_env(
           measurements=["joint_pos", "joint_vel"],
       ),
       "body_tracking": config.Component(
+          reaf_sim.BodyStateDevice,
+          bodies=body_names,
+          measurements=("pos_w", "quat_w", "lin_vel_w", "ang_vel_w"),
+      ),
+      "imu": config.Component(
           motion_command.BodyTrackingDevice,
-          body_names=body_names,
           imu_lin_vel_sensor=g1_device.IMU_LIN_VEL_SENSOR,
           imu_ang_vel_sensor=g1_device.IMU_ANG_VEL_SENSOR,
       ),
@@ -359,13 +363,13 @@ def g1_env(
           )
       ),
       "base_lin_vel": (
-          config.Obs("body_tracking/base_lin_vel").configure(
+          config.Obs("imu/lin_vel").configure(
               noise=noise.uniform(-0.5, 0.5),
               output_shape=(3,),
           )
       ),
       "base_ang_vel": (
-          config.Obs("body_tracking/base_ang_vel").configure(
+          config.Obs("imu/ang_vel").configure(
               noise=noise.uniform(-0.2, 0.2),
               output_shape=(3,),
           )
@@ -414,12 +418,8 @@ def g1_env(
               output_shape=(num_bodies * 6,)
           )
       ),
-      "base_lin_vel": (
-          config.Obs("body_tracking/base_lin_vel").configure(output_shape=(3,))
-      ),
-      "base_ang_vel": (
-          config.Obs("body_tracking/base_ang_vel").configure(output_shape=(3,))
-      ),
+      "base_lin_vel": config.Obs("imu/lin_vel").configure(output_shape=(3,)),
+      "base_ang_vel": config.Obs("imu/ang_vel").configure(output_shape=(3,)),
       "joint_pos": (
           config.Obs(
               mdp.obs_joint_pos_rel,
