@@ -21,41 +21,42 @@ import math as _math
 from typing import Callable
 from typing import Literal
 
+import optree
 from reaf.simulation.torch._src.common import math
 import torch
 
 
-@dataclasses.dataclass
+@optree.dataclasses.dataclass(namespace="reaf_sim")
 class Uniform:
   low: float | torch.Tensor
   high: float | torch.Tensor
 
 
-@dataclasses.dataclass
+@optree.dataclasses.dataclass(namespace="reaf_sim")
 class LogUniform:
   low: float | torch.Tensor
   high: float | torch.Tensor
 
 
-@dataclasses.dataclass
+@optree.dataclasses.dataclass(namespace="reaf_sim")
 class Gaussian:
   mean: float | torch.Tensor
   std: float | torch.Tensor
 
 
-@dataclasses.dataclass
+@optree.dataclasses.dataclass(namespace="reaf_sim")
 class SO3Uniform:
   low: float | torch.Tensor
   high: float | torch.Tensor
 
 
-@dataclasses.dataclass
+@optree.dataclasses.dataclass(namespace="reaf_sim")
 class SO3Gaussian:
   mean: float | torch.Tensor
   std: float | torch.Tensor
 
 
-@dataclasses.dataclass
+@optree.dataclasses.dataclass(namespace="reaf_sim")
 class Outlier:
   low: float | torch.Tensor
   high: float | torch.Tensor
@@ -71,7 +72,7 @@ Distribution = (
 OperationType = Literal["add", "scale", "replace", "rotate"]
 
 
-@dataclasses.dataclass
+@optree.dataclasses.dataclass(namespace="reaf_sim")
 class Noise:
   dist: Distribution
   op: OperationType = "add"
@@ -370,8 +371,12 @@ def build_sampler(
     )
   sampler = _DATACLASS_TO_SAMPLER[type(dist)]
   kwargs = {
-      k: v.to(device=torch_device) if isinstance(v, torch.Tensor) else v
-      for k, v in dataclasses.asdict(dist).items()
+      f.name: (
+          v.to(device=torch_device)
+          if isinstance((v := getattr(dist, f.name)), torch.Tensor)
+          else v
+      )
+      for f in dataclasses.fields(dist)
   }
   return lambda shape, target_device: sampler(shape, target_device, **kwargs)
 

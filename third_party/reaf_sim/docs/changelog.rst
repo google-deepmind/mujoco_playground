@@ -41,6 +41,8 @@ Upcoming Version (not yet released)
 - Pre-primed Warp field tiling and ``bind_pattern`` caches in
   :meth:`~reaf.simulation.torch.DomainRandomizationResetter.on_startup` for ``trigger="reset"`` terms via an
   all-``False`` ``env_mask`` dry-run.
+- Moved tensor fields inside ``Noise`` and other ``optree``-registered dataclasses (``namespace="reaf_sim"``) to
+  ``xpu_device`` on attach.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------

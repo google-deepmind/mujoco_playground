@@ -69,7 +69,11 @@ if _MockObject.__getattr__.__name__ != "_mock_getattr":
     return _orig_mock_getattr(self, key)
 
   def _mock_call(self, *args, **kwargs):
-    if len(args) == 1 and not kwargs and inspect.isfunction(args[0]):
+    if (
+        len(args) == 1
+        and not kwargs
+        and (inspect.isfunction(args[0]) or inspect.isclass(args[0]))
+    ):
       return args[0]
     return _orig_mock_call(self, *args, **kwargs)
 

@@ -14,7 +14,10 @@
 
 """Tests for tensor utility functions."""
 
+import dataclasses
+
 from absl.testing import absltest
+from reaf.simulation.torch._src.common import noise
 from reaf.simulation.torch._src.common import tensors
 import torch
 
@@ -133,6 +136,33 @@ class TensorsTest(absltest.TestCase):
     self.assertEqual(nested["a"].device.type, "cpu")
     self.assertEqual(nested["b"][0].device.type, "cpu")
     self.assertEqual(nested["c"][1]["d"].device.type, "cpu")
+
+  def test_move_tensors_to_device_optree_dataclasses(self):
+    @dataclasses.dataclass(frozen=True)
+    class _Plain:
+      bounds: tuple[float, float]
+
+    plain = _Plain(bounds=(0.1, 0.2))
+    self.assertIs(tensors.move_tensors_to_device(plain, "meta"), plain)
+
+    low = torch.tensor([0.5, 1.5])
+    high = torch.tensor([1.0, 2.0])
+    dist = noise.Uniform(low=low, high=high)
+    cfg = noise.Noise(dist=dist, op="scale")
+    moved = tensors.move_tensors_to_device(cfg, "meta")
+
+    assert isinstance(moved.dist, noise.Uniform)
+    assert isinstance(moved.dist.low, torch.Tensor)
+    assert isinstance(moved.dist.high, torch.Tensor)
+    self.assertEqual(moved.dist.low.device.type, "meta")
+    self.assertEqual(moved.dist.high.device.type, "meta")
+    self.assertEqual(moved.op, "scale")
+    # Original Noise dataclass and tensors remain untouched on CPU.
+    self.assertIs(cfg.dist, dist)
+    self.assertIs(dist.low, low)
+    self.assertIs(dist.high, high)
+    self.assertEqual(low.device.type, "cpu")
+    self.assertEqual(high.device.type, "cpu")
 
 
 if __name__ == "__main__":

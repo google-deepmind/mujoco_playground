@@ -318,6 +318,13 @@ class SampleAndApplyNoiseTest(absltest.TestCase):
           noise.uniform(0.1, 2.0, op="scale"), "cpu", broadcast_axes=True
       )(value)
 
+  def test_build_sampler_accepts_non_leaf_tensor_bound(self):
+    low = torch.zeros(2, requires_grad=True) * 2.0
+    high = low + 1.0
+    sampler = noise.build_sampler(noise.uniform(low, high), "cpu")
+    out = sampler((4, 2), torch.device("cpu"))
+    self.assertEqual(out.shape, (4, 2))
+
 
 if __name__ == "__main__":
   absltest.main()
