@@ -45,6 +45,29 @@ Features
 measurements. These are collected into a consolidated features bus, ensuring geometric calculations (such as
 end-effector frames, relative distances, or filtered velocities) are performed exactly once per step.
 
+Built-in producers include :class:`~reaf.simulation.torch.StateTimer`, which tracks per-channel active/inactive
+durations and 1-step transition pulses (``entered`` / ``exited``, matching ``first_contact`` / ``first_air`` in
+``mjlab`` and Isaac Lab) for any thresholded signal such as :class:`~reaf.simulation.torch.ContactSensorDevice`,
+:class:`~reaf.simulation.torch.InsideSiteDevice`, or :class:`~reaf.simulation.torch.TactileDevice`:
+
+.. code-block:: python
+
+    feature_producers = {
+        "feet_timer": flat_scene.Component(
+            reaf_sim.StateTimer,
+            input_key="feet_contact/force_history",
+            num_channels=2,
+            threshold=1.0,
+            reduce_norm=True,
+            reduce_history=True,
+            control_timestep=0.02,
+        ).mark_privileged(),
+    }
+
+    def reward_feet_air_time(f, threshold: float = 0.5):
+      # Classic touchdown air-time reward: pays out once per landing via `entered`.
+      return ((f["feet_timer/last_inactive_time"] - threshold) * f["feet_timer/entered"]).sum(dim=-1)
+
 Lifecycle
 ---------
 
