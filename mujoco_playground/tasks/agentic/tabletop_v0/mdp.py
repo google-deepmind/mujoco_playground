@@ -277,15 +277,19 @@ def check_stacked(
     released_norm: float,
     xy_tol: float = 0.015,
     dz_range: tuple[float, float] = (0.022, 0.038),
+    ordered: bool = False,
 ) -> torch.Tensor:
   """Returns bool [nworld]: the objects form one vertical tower, released.
 
-  Objects are ordered by height; each consecutive pair must be within `xy_tol`
-  in XY and separated by a height in `dz_range`. Any stacking order counts.
+  Each consecutive pair must be within `xy_tol` in XY and separated by a height
+  in `dz_range`. When `ordered` is True, `object_keys` specifies the required
+  bottom-to-top order; otherwise objects are sorted by height and any stacking
+  order counts.
   """
   pos = torch.stack([features[k] for k in object_keys], dim=1)  # (n, k, 3)
-  order = torch.argsort(pos[..., 2], dim=1)
-  pos = torch.gather(pos, 1, order.unsqueeze(-1).expand_as(pos))
+  if not ordered:
+    order = torch.argsort(pos[..., 2], dim=1)
+    pos = torch.gather(pos, 1, order.unsqueeze(-1).expand_as(pos))
   ok = torch.ones_like(pos[:, 0, 0], dtype=torch.bool)
   for i in range(pos.shape[1] - 1):
     lo, hi = pos[:, i], pos[:, i + 1]

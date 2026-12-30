@@ -33,6 +33,7 @@ from mujoco_playground.tasks.agentic.tabletop_v0 import agent
 from mujoco_playground.tasks.agentic.tabletop_v0 import calibration
 from mujoco_playground.tasks.agentic.tabletop_v0 import embodiment
 from mujoco_playground.tasks.agentic.tabletop_v0 import env as agentic_env
+from mujoco_playground.tasks.agentic.tabletop_v0 import mdp
 from mujoco_playground.tasks.agentic.tabletop_v0 import task as agentic_task
 import numpy as np
 from PIL import Image
@@ -355,6 +356,42 @@ robot.home()
     closer.close()
     follower.close.assert_not_called()
     camera.close.assert_called_once()
+
+  def test_check_stacked_ordered(self):
+    emb = embodiment.get("yam")
+    base_feats = {
+        mdp.QPOS_KEY: torch.tensor(
+            [[0.0] * emb.n_arm + [emb.gripper_obs_range[1]]]
+        ),
+        mdp.EE_XPOS_KEY: torch.tensor([[0.2, 0.0, 0.3]]),
+    }
+    ordered_feats = {
+        **base_feats,
+        "red/xpos": torch.tensor([[0.30, 0.0, 0.015]]),
+        "green/xpos": torch.tensor([[0.30, 0.0, 0.045]]),
+        "blue/xpos": torch.tensor([[0.30, 0.0, 0.075]]),
+    }
+    swapped_feats = {
+        **base_feats,
+        "red/xpos": torch.tensor([[0.30, 0.0, 0.045]]),
+        "green/xpos": torch.tensor([[0.30, 0.0, 0.015]]),
+        "blue/xpos": torch.tensor([[0.30, 0.0, 0.075]]),
+    }
+    keys = ["red/xpos", "green/xpos", "blue/xpos"]
+    kw = {
+        "object_keys": keys,
+        "gripper_range": emb.gripper_obs_range,
+        "released_norm": emb.gripper_released_norm,
+    }
+    self.assertTrue(
+        bool(mdp.check_stacked(ordered_feats, ordered=True, **kw).item())
+    )
+    self.assertFalse(
+        bool(mdp.check_stacked(swapped_feats, ordered=True, **kw).item())
+    )
+    self.assertTrue(
+        bool(mdp.check_stacked(swapped_feats, ordered=False, **kw).item())
+    )
 
 
 class OracleTest(parameterized.TestCase):
