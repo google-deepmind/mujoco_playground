@@ -1167,6 +1167,60 @@ class BindTest(parameterized.TestCase):
         bound_single.pos.cpu().numpy()[0], m.geom_pos[0:1]
     )
 
+  @parameterized.parameters(types.Impl.CPP, types.Impl.WARP)
+  def test_bind_pattern_data(self, backend: types.Impl):
+    s = mujoco.MjSpec.from_string(self.XML)
+    m = s.compile()
+    d = mujoco.MjData(m)
+    d.qpos[4:] = [1.5, -2.5]
+    mujoco.mj_forward(m, d)
+
+    nworld = 1 if backend == types.Impl.CPP else 5
+    mw = wrap_model(backend, m, nworld=nworld)
+    dw = wrap_data(backend, m, d, nworld=nworld)
+
+    bound = dw.bind_pattern(mw, s, mujoco.mjtObj.mjOBJ_JOINT, "joint[23]")
+    self.assertIs(
+        bound, dw.bind_pattern(mw, s, mujoco.mjtObj.mjOBJ_JOINT, "joint[23]")
+    )
+    self.assertEqual(bound.qpos.shape, (nworld, 2))
+    np.testing.assert_allclose(bound.qpos.cpu().numpy()[0], [1.5, -2.5])
+
+    # Tuple and list patterns share the normalized cache entry.
+    bound_tuple = dw.bind_pattern(
+        mw, s, mujoco.mjtObj.mjOBJ_JOINT, ("joint2", "joint3")
+    )
+    self.assertIs(
+        bound_tuple,
+        dw.bind_pattern(mw, s, mujoco.mjtObj.mjOBJ_JOINT, ["joint2", "joint3"]),
+    )
+    self.assertIs(bound_tuple, bound)
+
+    # Single-element match preserves dim 1.
+    bound_single = dw.bind_pattern(mw, s, mujoco.mjtObj.mjOBJ_JOINT, "joint3")
+    self.assertEqual(bound_single.qpos.shape, (nworld, 1))
+    np.testing.assert_allclose(bound_single.qpos.cpu().numpy()[0], [-2.5])
+
+    # Masked write updates only selected worlds.
+    mask = torch.zeros(nworld, dtype=torch.bool, device=dw.qpos.device)
+    mask[0] = True
+    target = torch.full(
+        (nworld, 2), 9.5, dtype=dw.qpos.dtype, device=dw.qpos.device
+    )
+    bound.set("qpos", target, env_mask=mask)
+    np.testing.assert_allclose(bound.qpos.cpu().numpy()[0], [9.5, 9.5])
+    if nworld > 1:
+      np.testing.assert_allclose(bound.qpos.cpu().numpy()[1], [1.5, -2.5])
+
+    with self.assertRaises(TypeError):
+      dw.bind_pattern(s, mujoco.mjtObj.mjOBJ_JOINT, "joint.*")
+    with self.assertRaises(TypeError):
+      dw.bind_pattern(dw, s, mujoco.mjtObj.mjOBJ_JOINT, "joint.*")
+    with self.assertRaises(TypeError):
+      mw.bind_pattern(mw, s, mujoco.mjtObj.mjOBJ_JOINT, "joint.*")
+    with self.assertRaises(TypeError):
+      mw.opt.bind_pattern(s, mujoco.mjtObj.mjOBJ_JOINT, "joint.*")
+
   def test_mimo_actuators_bind(self):
     """Port of mujoco bindings_test.test_named_indexing_mimo_actuators."""
     xml = """

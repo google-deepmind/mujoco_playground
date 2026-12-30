@@ -70,6 +70,9 @@ for single-element matches):
     geoms = sim.model.bind([spec.geom("pole_1")])
     geoms.geom_size  # (nworld, 1, 3)
 
+    joints = sim.data.bind_pattern(sim.model, spec, mujoco.mjtObj.mjOBJ_JOINT, ".*_hip")
+    joints.qpos  # (nworld, n_matched)
+
 Simulation clock
 ----------------
 

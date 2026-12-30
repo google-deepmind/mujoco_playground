@@ -45,7 +45,7 @@ import torch
 import warp as wp
 
 SetConstLevel = mujoco_types.SetConstLevel
-T = TypeVar("T")
+T = TypeVar("T", covariant=True)
 
 
 # pylint: disable=protected-access
@@ -850,43 +850,89 @@ class TorchWrapper(Generic[T], NoSetAttr):
 
     raise TypeError(f"bind() is not supported for wrapped object '{self._obj}'")
 
+  @overload
   def bind_pattern(
       self,
       spec: mujoco.MjSpec,
       obj_type: mujoco.mjtObj,
-      pattern: str | tuple[str, ...],
+      pattern: str | Sequence[str],
+      /,
   ) -> "BoundModelAccessor":
-    """Binds model fields by name pattern.
+    ...
+
+  @overload
+  def bind_pattern(
+      self,
+      model: "TorchWrapper[mjw.Model | mujoco.MjModel]",
+      spec: mujoco.MjSpec,
+      obj_type: mujoco.mjtObj,
+      pattern: str | Sequence[str],
+      /,
+  ) -> "BoundDataAccessor":
+    ...
+
+  def bind_pattern(
+      self, *args: object
+  ) -> Union["BoundDataAccessor", "BoundModelAccessor"]:
+    """Binds Data or Model fields by name pattern.
 
     Always preserves the element axis as dim 1 (``(nworld, n_elements, ...)``),
     including ``(nworld, 1, ...)`` when a single element matches.
 
-    Args:
-      spec: MjSpec used for name resolution.
-      obj_type: mujoco.mjtObj (mjOBJ_GEOM, mjOBJ_BODY, etc).
-      pattern: Full-name regex pattern (or tuple of patterns).
-
-    Returns:
-      BoundModelAccessor for the matched entities.
+    Usage:
+      - ``model.bind_pattern(spec, obj_type, pattern)``
+      - ``data.bind_pattern(model, spec, obj_type, pattern)``
 
     Raises:
       ValueError: If `obj_type` is unsupported, `pattern` is empty, or any
         pattern matches no names.
-      TypeError: If called on non-Model object.
+      TypeError: If called with invalid arguments or on an unsupported object.
     """
-    if not isinstance(self._obj, (mjw.Model, mujoco.MjModel)):
-      raise TypeError("bind_pattern() only supported for Model objects")
+    if isinstance(self._obj, (mjw.Data, mujoco.MjData)):
+      if len(args) != 4:
+        raise TypeError(
+            "bind_pattern() on a Data object takes 4 positional arguments"
+            f" (model, spec, obj_type, pattern), but {len(args)} were given."
+        )
+      model, spec, obj_type, pattern = args
+      if not isinstance(model, TorchWrapper) or not isinstance(
+          model.obj, (mjw.Model, mujoco.MjModel)
+      ):
+        raise TypeError(
+            "bind_pattern() on a Data object requires a model wrapper as the"
+            f" first argument, got {model}."
+        )
+      prefix = "data_pattern"
+    elif isinstance(self._obj, (mjw.Model, mujoco.MjModel)):
+      if len(args) != 3:
+        raise TypeError(
+            "bind_pattern() on a Model object takes 3 positional arguments"
+            f" (spec, obj_type, pattern), but {len(args)} were given."
+        )
+      model = None
+      spec, obj_type, pattern = args
+      prefix = "model_pattern"
+    else:
+      raise TypeError(
+          f"bind_pattern() is not supported for wrapped object '{self._obj}'"
+      )
 
-    key = ("model_pattern", obj_type, pattern)
+    if not isinstance(spec, mujoco.MjSpec):
+      raise TypeError(f"bind_pattern() requires an MjSpec, got {spec}.")
+    if not isinstance(obj_type, mujoco.mjtObj):
+      raise TypeError(f"bind_pattern() requires a mjtObj, got {obj_type}.")
+    cache_pattern = pattern if isinstance(pattern, str) else tuple(pattern)  # pyrefly: ignore[bad-argument-type]
+    key = (prefix, obj_type, cache_pattern)
     if key in self._bound_cache:
       return self._bound_cache[key]
 
-    names = mujoco_types.resolve_names(spec, obj_type, pattern)
+    names = mujoco_types.resolve_names(spec, obj_type, cache_pattern)
     specs = [
         mujoco_types.get_spec_by_obj_type(spec, obj_type, n) for n in names
     ]
-    self._bound_cache[key] = BoundModelAccessor(self, specs)
-    return self._bound_cache[key]
+    bound = self.bind(specs) if model is None else self.bind(model, specs)
+    self._bound_cache[key] = bound
+    return bound
 
   def register_graph_capture_callback(
       self, callback: Callable[[], None]
