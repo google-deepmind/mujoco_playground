@@ -8,6 +8,11 @@ MuJoCo Playground follows `MuJoCo's semantic versioning
 Upcoming Version
 ----------------
 
+- Added relief printmaking evaluation suite (``printmaking/{straight_line,clear_rect,curved_arc}/fr3``)
+  under ``mujoco_playground.tasks.evaluation.mujoco.printmaking`` on Franka FR3 across 11 mm soft rubber
+  (default), 3 mm soft-cut, and 3.2 mm traditional linoleum substrates, with ``target_print_rgb`` reference
+  drawings, 6-axis block F/T sensing, and 640×480 overhead, closeup-side, and wrist RGB cameras
+  (CPU-only ``impl="cpp"``, ``nworld=1``).
 - Added Franka FR3 Duo bimanual simulation model and device (``robots/fr3_duo``).
 - Added modular Robotiq 2F-85 parallel-jaw gripper simulation model and device (``robots/robotiq_2f85``).
 - Added an opt-in, visual-only ``theme="holiday"`` option to the ``box_taping`` evaluation task.
