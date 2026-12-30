@@ -144,6 +144,7 @@ class Simulator(protocols.Simulator):
         self._model,
         nworld=self._nworld,
         set_const_level_override=self._set_const_level_override,
+        mj_model=self._mj_model,
     )
     self._model_torch.register_graph_capture_callback(
         self._graph_captures.clear
@@ -152,7 +153,10 @@ class Simulator(protocols.Simulator):
         self._set_const_graph_captures.clear
     )
     self._data_torch = torch_wrapper.TorchWrapper(
-        self._data, nworld=self._nworld
+        self._data,
+        nworld=self._nworld,
+        mj_model=self._mj_model,
+        mj_data=self._mj_data,
     )
 
     sim_dt = float(self._mj_model.opt.timestep)

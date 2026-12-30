@@ -73,6 +73,18 @@ for single-element matches):
     joints = sim.data.bind_pattern(sim.model, spec, mujoco.mjtObj.mjOBJ_JOINT, ".*_hip")
     joints.qpos  # (nworld, n_matched)
 
+Single elements can also be accessed by name or integer ID without an ``MjSpec`` using MuJoCo-style accessors
+(``actuator``, ``body``, ``camera``, ``equality``, ``geom``, ``joint``, ``keyframe``, ``light``, ``material``,
+``pair``, ``sensor``, ``site``, ``tendon``; ``equality``, ``keyframe``, ``material``, and ``pair`` are model-only).
+Use ``.set(attr, value, env_mask=...)`` to write values. Standalone ``TorchWrapper`` instances wrapping Warp objects
+must pass ``mj_model=`` to enable named access:
+
+.. code-block:: python
+
+    sim.data.joint("slider").qpos  # (nworld, 1)
+    sim.data.joint("slider").set("qpos", 0.0, env_mask=env_mask)
+    sim.model.geom("pole_1").set("friction", new_friction, env_mask=env_mask)
+
 Simulation clock
 ----------------
 

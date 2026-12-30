@@ -594,7 +594,21 @@ class TorchWrapper(Generic[T], NoSetAttr):
       obj: T,
       nworld: int | None = None,
       set_const_level_override: Mapping[str, SetConstLevel] | None = None,
+      mj_model: mujoco.MjModel | None = None,
+      mj_data: mujoco.MjData | None = None,
   ) -> None:
+    """Initializes a TorchWrapper.
+
+    Args:
+      obj: Backend model or data object to wrap.
+      nworld: Number of parallel worlds (required for ``mjw.Model``).
+      set_const_level_override: Optional override map for ``mj_setConst``.
+      mj_model: Optional host ``MjModel`` used for named access on Warp objects.
+      mj_data: Optional host ``MjData`` layout template passed solely to
+        ``_NameIndexer`` so named data access on ``Impl.WARP`` reuses an
+        existing ``MjData`` instead of allocating a duplicate (including
+        ``narena``). Not retained directly on ``TorchWrapper``.
+    """
     if isinstance(obj, mjw.Data):
       nworld = obj.nworld
     if isinstance(obj, mjw.Model) and nworld is None:
@@ -610,6 +624,15 @@ class TorchWrapper(Generic[T], NoSetAttr):
     object.__setattr__(self, "_nworld", nworld or 1)
     object.__setattr__(self, "_bound_cache", {})
     object.__setattr__(self, "_defaults", {})
+    indexer = (
+        _NameIndexer(obj, mj_model, mj_data)
+        if (
+            mj_model is not None
+            or isinstance(obj, (mujoco.MjModel, mujoco.MjData))
+        )
+        else None
+    )
+    object.__setattr__(self, "_indexer", indexer)
     levels = _maybe_build_set_const_levels(obj, set_const_level_override)
     object.__setattr__(self, "_set_const_levels", levels)
     object.__setattr__(self, "_pending_set_const", SetConstLevel.NONE)
@@ -758,6 +781,68 @@ class TorchWrapper(Generic[T], NoSetAttr):
         object.__setattr__(
             self, "_pending_set_const", self._pending_set_const | level
         )
+
+  def _named(self, kind: str, key: int | str) -> "NamedAccessor":
+    cache_key = ("named", kind, key)
+    if cache_key in self._bound_cache:
+      return self._bound_cache[cache_key]
+
+    if self._obj_type not in (
+        MjObjType.MJW_MODEL,
+        MjObjType.MJ_MODEL,
+        MjObjType.MJW_DATA,
+        MjObjType.MJ_DATA,
+    ):
+      raise TypeError(
+          f"Named access is not supported for wrapped object '{self._obj}'"
+      )
+    if self._indexer is None:
+      raise ValueError(
+          "Named access requires mj_model to be passed to TorchWrapper."
+      )
+
+    accessor = self._indexer.accessor(self, kind, key)
+    self._bound_cache[cache_key] = accessor
+    return accessor
+
+  def actuator(self, key: int | str) -> "NamedAccessor":
+    return self._named("actuator", key)
+
+  def body(self, key: int | str) -> "NamedAccessor":
+    return self._named("body", key)
+
+  def camera(self, key: int | str) -> "NamedAccessor":
+    return self._named("camera", key)
+
+  def equality(self, key: int | str) -> "NamedAccessor":
+    return self._named("equality", key)
+
+  def geom(self, key: int | str) -> "NamedAccessor":
+    return self._named("geom", key)
+
+  def joint(self, key: int | str) -> "NamedAccessor":
+    return self._named("joint", key)
+
+  def keyframe(self, key: int | str) -> "NamedAccessor":
+    return self._named("keyframe", key)
+
+  def light(self, key: int | str) -> "NamedAccessor":
+    return self._named("light", key)
+
+  def material(self, key: int | str) -> "NamedAccessor":
+    return self._named("material", key)
+
+  def pair(self, key: int | str) -> "NamedAccessor":
+    return self._named("pair", key)
+
+  def sensor(self, key: int | str) -> "NamedAccessor":
+    return self._named("sensor", key)
+
+  def site(self, key: int | str) -> "NamedAccessor":
+    return self._named("site", key)
+
+  def tendon(self, key: int | str) -> "NamedAccessor":
+    return self._named("tendon", key)
 
   @overload
   def bind(
@@ -948,6 +1033,156 @@ class TorchWrapper(Generic[T], NoSetAttr):
 
     new_callback = lambda: (existing(), callback())
     object.__setattr__(self, "_graph_recapture_callback", new_callback)
+
+
+_MODEL_INDEXER_FIELDS: Mapping[tuple[str, str], str] = (
+    mujoco.MjModel._indexer_fields  # pylint: disable=protected-access
+)
+_DATA_INDEXER_FIELDS: Mapping[tuple[str, str], str] = (
+    mujoco.MjData._indexer_fields  # pylint: disable=protected-access
+)
+
+
+class _NameIndexer:
+  """Resolves MuJoCo element names/IDs to field slices using C++ indexers.
+
+  Encapsulates the CPU ``MjModel`` / lazy ``MjData`` layout templates so
+  ``TorchWrapper`` never holds direct references to host MuJoCo arrays.
+  """
+
+  def __init__(
+      self,
+      obj: object,
+      mj_model: mujoco.MjModel | None,
+      mj_data: mujoco.MjData | None = None,
+  ) -> None:
+    self._is_model = isinstance(obj, (mjw.Model, mujoco.MjModel))
+    self._ref_model: mujoco.MjModel | None = (
+        obj if isinstance(obj, mujoco.MjModel) else mj_model
+    )
+    self._ref_data: mujoco.MjData | None = (
+        obj if isinstance(obj, mujoco.MjData) else mj_data
+    )
+
+  def _ref_obj(self) -> mujoco.MjModel | mujoco.MjData:
+    if self._is_model:
+      assert self._ref_model is not None
+      return self._ref_model
+    if self._ref_data is None:
+      assert self._ref_model is not None
+      self._ref_data = mujoco.MjData(self._ref_model)
+    return self._ref_data
+
+  def accessor(
+      self, wrapper: "TorchWrapper", kind: str, key: int | str
+  ) -> "NamedAccessor":
+    view = getattr(self._ref_obj(), kind)(key)
+    return NamedAccessor(
+        wrapper, self, kind, view, int(view.id), str(view.name)
+    )
+
+  def resolve(
+      self,
+      kind: str,
+      view: object,
+      elem_id: int,
+      attr: str,
+  ) -> tuple[str, bool, int | slice]:
+    named_fields = (
+        _MODEL_INDEXER_FIELDS if self._is_model else _DATA_INDEXER_FIELDS
+    )
+    field = named_fields.get((kind, attr))
+    fields = _union_mj_fields()["Model" if self._is_model else "Data"]
+    if field is None or field not in fields:
+      raise AttributeError(
+          f"{kind} attribute {attr!r} does not map to a wrapped"
+          f" {'Model' if self._is_model else 'Data'} field."
+      )
+
+    part = getattr(view, attr)
+    full = getattr(self._ref_obj(), field)
+    if not part.size:
+      idx: int | slice = (
+          elem_id if part.shape == full.shape[1:] else slice(0, 0)
+      )
+      return (field, fields[field].is_batch, idx)
+
+    start = (part.ctypes.data - full.ctypes.data) // full.itemsize
+    stride = full.size // full.shape[0]
+    if start % stride != 0 or part.size % stride != 0:
+      raise AttributeError(
+          f"{kind} attribute {attr!r} is not row-aligned in {field!r}."
+      )
+    row_start = start // stride
+    row_count = part.size // stride
+    idx = (
+        row_start
+        if (row_count == 1 and part.shape == full.shape[1:])
+        else slice(row_start, row_start + row_count)
+    )
+    return (field, fields[field].is_batch, idx)
+
+
+class NamedAccessor:
+  """Named/ID view of a single MuJoCo element on a wrapped Model or Data.
+
+  Delegates offset and shape lookup to :class:`_NameIndexer` and caches the
+  resolved field slice for zero-sync batched reads and writes via :meth:`set`.
+  """
+
+  def __setattr__(self, name: str, value: object) -> None:
+    raise AttributeError(
+        f"Cannot assign '{name}' on NamedAccessor directly; use"
+        f" .set('{name}', value, env_mask=...) instead."
+    )
+
+  def __init__(
+      self,
+      wrapper: "TorchWrapper",
+      indexer: _NameIndexer,
+      kind: str,
+      view: object,
+      elem_id: int,
+      elem_name: str,
+  ) -> None:
+    object.__setattr__(self, "_wrapper", wrapper)
+    object.__setattr__(self, "_indexer", indexer)
+    object.__setattr__(self, "_kind", kind)
+    object.__setattr__(self, "_view", view)
+    object.__setattr__(self, "_slice_cache", {})
+    object.__setattr__(self, "id", elem_id)
+    object.__setattr__(self, "name", elem_name)
+
+  def _resolve(self, attr: str) -> tuple[str, bool, int | slice]:
+    if attr in self._slice_cache:
+      return self._slice_cache[attr]
+    resolved = self._indexer.resolve(self._kind, self._view, self.id, attr)
+    self._slice_cache[attr] = resolved
+    return resolved
+
+  def __getattr__(self, attr: str) -> torch.Tensor:
+    field, is_batch, idx = self._resolve(attr)
+    target = getattr(self._wrapper, field)
+    return target[:, idx] if is_batch else target[idx]
+
+  def set(
+      self,
+      attr: str,
+      value: torch.Tensor | float | int,
+      env_mask: torch.Tensor | None = None,
+  ) -> None:
+    """Sets the attribute across all worlds or worlds selected by ``env_mask``."""
+    field, is_batch, idx = self._resolve(attr)
+    target = getattr(self._wrapper, field)
+    if not is_batch:
+      target[idx] = value
+      return
+    if env_mask is None:
+      target[:, idx] = value
+    else:
+      curr = target[:, idx]
+      mask = env_mask.view(-1, *([1] * (curr.ndim - 1)))
+      target[:, idx] = torch.where(mask, value, curr)
 
 
 class BoundDataAccessor:

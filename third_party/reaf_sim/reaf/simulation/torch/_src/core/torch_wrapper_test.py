@@ -597,7 +597,9 @@ def wrap_model(
     backend: types.Impl, m: mujoco.MjModel, nworld: int = 1
 ) -> torch_wrapper.TorchWrapper:
   if backend == types.Impl.WARP:
-    return torch_wrapper.TorchWrapper(mjw.put_model(m), nworld=nworld)
+    return torch_wrapper.TorchWrapper(
+        mjw.put_model(m), nworld=nworld, mj_model=m
+    )
   return torch_wrapper.TorchWrapper(m, nworld=nworld)
 
 
@@ -605,7 +607,9 @@ def wrap_data(
     backend: types.Impl, m: mujoco.MjModel, d: mujoco.MjData, nworld: int = 1
 ) -> torch_wrapper.TorchWrapper:
   if backend == types.Impl.WARP:
-    return torch_wrapper.TorchWrapper(mjw.put_data(m, d, nworld=nworld))
+    return torch_wrapper.TorchWrapper(
+        mjw.put_data(m, d, nworld=nworld), mj_model=m
+    )
   return torch_wrapper.TorchWrapper(d, nworld=nworld)
 
 
@@ -1221,6 +1225,161 @@ class BindTest(parameterized.TestCase):
     with self.assertRaises(TypeError):
       mw.opt.bind_pattern(s, mujoco.mjtObj.mjOBJ_JOINT, "joint.*")
 
+  @parameterized.parameters(types.Impl.CPP, types.Impl.WARP)
+  def test_named_access(self, backend: types.Impl):
+    xml = """
+    <mujoco>
+      <worldbody>
+        <body name="torso" pos="0 0 1">
+          <freejoint name="root"/>
+          <geom name="torso_geom" size="0.1" friction="0.8 0.01 0.002"/>
+          <site name="imu" pos="0 0 0.05"/>
+          <body name="leg" pos="0 0 -0.2">
+            <joint name="hip" type="hinge" axis="0 1 0" damping="1.5"/>
+            <geom name="leg_geom" size="0.05"/>
+          </body>
+        </body>
+      </worldbody>
+      <actuator>
+        <motor name="hip_act" joint="hip" gear="2"/>
+      </actuator>
+      <sensor>
+        <framepos name="imu_pos" objtype="site" objname="imu"/>
+      </sensor>
+      <keyframe>
+        <key name="home" qpos="0 0 1 1 0 0 0 0.25"/>
+      </keyframe>
+    </mujoco>
+    """
+    mj_model = mujoco.MjModel.from_xml_string(xml)
+    mj_data = mujoco.MjData(mj_model)
+    mj_data.qpos[:3] = [0.5, -0.25, 1.2]
+    mj_data.qpos[7] = 0.4
+    mj_data.ctrl[0] = 3.0
+    mujoco.mj_forward(mj_model, mj_data)
+
+    nworld = 1 if backend == types.Impl.CPP else 5
+    model = wrap_model(backend, mj_model, nworld=nworld)
+    data = wrap_data(backend, mj_model, mj_data, nworld=nworld)
+
+    # Cached named views by string name and integer ID.
+    root_m = model.joint("root")
+    self.assertIs(root_m, model.joint("root"))
+    self.assertEqual(root_m.id, mj_model.joint("root").id)
+    self.assertEqual(root_m.name, "root")
+    np.testing.assert_allclose(
+        root_m.qpos0.cpu().numpy()[0], mj_model.joint("root").qpos0
+    )
+    np.testing.assert_allclose(
+        model.joint("hip").damping.cpu().numpy()[0],
+        mj_model.joint("hip").damping,
+    )
+    np.testing.assert_allclose(
+        model.joint(mj_model.joint("hip").id).damping.cpu().numpy()[0],
+        mj_model.joint("hip").damping,
+    )
+    np.testing.assert_allclose(
+        model.geom("torso_geom").friction.cpu().numpy()[0],
+        mj_model.geom("torso_geom").friction,
+    )
+
+    # Data named reads (free joint, hinge joint, body, actuator).
+    np.testing.assert_allclose(
+        data.joint("root").qpos.cpu().numpy()[0], mj_data.joint("root").qpos
+    )
+    np.testing.assert_allclose(
+        data.joint("hip").qpos.cpu().numpy()[0], mj_data.joint("hip").qpos
+    )
+    np.testing.assert_allclose(
+        data.body("torso").xpos.cpu().numpy()[0], mj_data.body("torso").xpos
+    )
+    np.testing.assert_allclose(
+        data.actuator("hip_act").ctrl.cpu().numpy()[0],
+        mj_data.actuator("hip_act").ctrl,
+    )
+
+    # Masked model write goes through TorchWrapper (tiles + tracks defaults).
+    orig_fric = mj_model.geom("torso_geom").friction.copy()
+    mask = torch.zeros(nworld, dtype=torch.bool, device=data.qpos.device)
+    mask[0] = True
+    new_fric = torch.tensor(
+        [[0.2, 0.02, 0.005]] * nworld,
+        dtype=model.geom_friction.dtype,
+        device=model.geom_friction.device,
+    )
+    model.geom("torso_geom").set("friction", new_fric, env_mask=mask)
+    np.testing.assert_allclose(
+        model.geom("torso_geom").friction.cpu().numpy()[0], [0.2, 0.02, 0.005]
+    )
+    if nworld > 1:
+      np.testing.assert_allclose(
+          model.geom("torso_geom").friction.cpu().numpy()[1],
+          orig_fric,
+      )
+    model.restore_defaults(mask)
+    np.testing.assert_allclose(
+        model.geom("torso_geom").friction.cpu().numpy()[0],
+        orig_fric,
+    )
+
+    # Masked write on Data updates only selected worlds; unmasked updates all;
+    # direct attribute assignment is disallowed via __setattr__.
+    data.joint("hip").set("qpos", 0.5, env_mask=mask)
+    np.testing.assert_allclose(data.joint("hip").qpos.cpu().numpy()[0], [0.5])
+    if nworld > 1:
+      np.testing.assert_allclose(data.joint("hip").qpos.cpu().numpy()[1], [0.4])
+    data.joint("hip").set("qpos", 0.75)
+    np.testing.assert_allclose(
+        data.joint("hip").qpos.cpu().numpy(), np.full((nworld, 1), 0.75)
+    )
+    with self.assertRaises(AttributeError):
+      data.joint("hip").qpos = 0.0
+
+    # Model reads do not trigger set_const; writes mark pending_set_const.
+    _ = model.body("torso").mass
+    self.assertEqual(model.pending_set_const, torch_wrapper.SetConstLevel.NONE)
+    model.body("torso").set("mass", 2.0)
+    self.assertNotEqual(
+        model.pending_set_const, torch_wrapper.SetConstLevel.NONE
+    )
+
+    # Empty wrapped slices preserve exact shape/dtype/device; unwrapped fields
+    # like body_user raise AttributeError.
+    empty_act = model.keyframe("home").act
+    self.assertEqual(empty_act.shape, (0,))
+    self.assertEqual(empty_act.dtype, model.key_act.dtype)
+    self.assertEqual(empty_act.device, model.key_act.device)
+    with self.assertRaises(AttributeError):
+      _ = model.body("torso").user
+
+    # Model-only kinds, sensor/site reads, and error paths.
+    np.testing.assert_allclose(
+        model.keyframe("home").qpos.cpu().numpy(),
+        mj_model.keyframe("home").qpos,
+    )
+    np.testing.assert_allclose(
+        data.site("imu").xpos.cpu().numpy()[0], mj_data.site("imu").xpos
+    )
+    self.assertEqual(data.site("imu").xmat.shape, (nworld, 3, 3))
+    np.testing.assert_allclose(
+        data.sensor("imu_pos").data.cpu().numpy()[0],
+        mj_data.sensor("imu_pos").data,
+    )
+    with self.assertRaises(AttributeError):
+      data.material(0)
+    with self.assertRaises(KeyError):
+      model.body("nope")
+    with self.assertRaises(AttributeError):
+      _ = model.joint("hip").nope
+    with self.assertRaises(AttributeError):
+      _ = data.actuator("hip_act").moment
+    with self.assertRaises(TypeError):
+      model.opt.joint("hip")
+    if backend == types.Impl.WARP:
+      raw = torch_wrapper.TorchWrapper(mjw.put_model(mj_model), nworld=nworld)
+      with self.assertRaises(ValueError):
+        raw.joint("hip")
+
   def test_mimo_actuators_bind(self):
     """Port of mujoco bindings_test.test_named_indexing_mimo_actuators."""
     xml = """
@@ -1272,6 +1431,14 @@ class BindTest(parameterized.TestCase):
       )
       np.testing.assert_allclose(
           dw.bind(mw, act_spec).force.cpu().numpy()[0], d.actuator_force[outs]
+      )
+      np.testing.assert_allclose(
+          dw.actuator(act_spec.name).ctrl.cpu().numpy()[0],
+          d.actuator(act_spec.name).ctrl,
+      )
+      np.testing.assert_allclose(
+          dw.actuator(act_spec.name).force.cpu().numpy()[0],
+          d.actuator(act_spec.name).force,
       )
       np.testing.assert_allclose(
           dw.bind(mw, act_spec).length.cpu().numpy()[0], d.actuator_length[outs]
