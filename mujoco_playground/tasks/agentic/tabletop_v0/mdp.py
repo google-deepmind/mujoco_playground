@@ -21,6 +21,7 @@ parameters by the environment config, so these terms work for any arm.
 from collections.abc import Callable
 from collections.abc import Mapping
 from collections.abc import Sequence
+from typing import Any
 
 from mujoco_playground.tasks.agentic.tabletop_v0 import embodiment as embodiment_lib
 import torch
@@ -132,12 +133,13 @@ def check_contained(
     z_max: float,
     gripper_range: tuple[float, float],
     released_norm: float,
+    excluded_keys: Sequence[str] = (),
 ) -> torch.Tensor:
-  """Returns bool [nworld]: every object rests in/on the container, released.
+  """Returns bool [nworld]: every target rests in the container, released.
 
-  An object counts when its XY lies within `xy_radius` of the container
-  position `anchor_key` and its height relative to it is within
-  `[z_min, z_max]`.
+  An object counts as inside when its XY lies within `xy_radius` of the
+  container position `anchor_key` and its height relative to it is within
+  `[z_min, z_max]`. Any objects in `excluded_keys` must remain outside.
   """
   anchor = features[anchor_key]
   ok = torch.ones_like(anchor[:, 0], dtype=torch.bool)
@@ -147,6 +149,50 @@ def check_contained(
     dz = pos[:, 2] - anchor[:, 2]
     ok &= (xy_dist < xy_radius) & (dz > z_min) & (dz < z_max)
     ok &= _released(features, pos, gripper_range, released_norm)
+  for key in excluded_keys:
+    pos = features[key]
+    xy_dist = torch.linalg.norm(pos[:, :2] - anchor[:, :2], dim=-1)
+    dz = pos[:, 2] - anchor[:, 2]
+    inside = (xy_dist < xy_radius) & (dz > z_min) & (dz < z_max)
+    ok &= ~inside
+  return ok
+
+
+def check_upright(
+    features: Mapping[str, torch.Tensor],
+    *,
+    object_keys: Sequence[str],
+    z_min: float,
+    gripper_range: tuple[float, float] = (0.0, 1.0),
+    released_norm: float = 0.0,
+) -> torch.Tensor:
+  """Returns bool [nworld]: every listed object remains upright (`z >= z_min`)."""
+  del gripper_range, released_norm
+  first = features[object_keys[0]]
+  ok = torch.ones_like(first[:, 0], dtype=torch.bool)
+  for key in object_keys:
+    ok &= features[key][:, 2] >= z_min
+  return ok
+
+
+def check_all(
+    features: Mapping[str, torch.Tensor],
+    *,
+    checks: Sequence[tuple[Callable[..., torch.Tensor], Mapping[str, Any]]],
+    gripper_range: tuple[float, float],
+    released_norm: float,
+) -> torch.Tensor:
+  """Returns bool [nworld]: every `(check_fn, params)` passes simultaneously."""
+  ok: torch.Tensor | None = None
+  for check_fn, params in checks:
+    res = check_fn(
+        features,
+        gripper_range=gripper_range,
+        released_norm=released_norm,
+        **params,
+    )
+    ok = res if ok is None else (ok & res)
+  assert ok is not None
   return ok
 
 
@@ -224,6 +270,12 @@ def check_capped(
   return ok & _released(features, cap_pos, gripper_range, released_norm)
 
 
+def _quat_yaw(quat: torch.Tensor) -> torch.Tensor:
+  """Extracts world yaw (rad) from quaternion `[w, x, y, z]` of shape `[n, 4]`."""
+  w, x, y, z = quat[:, 0], quat[:, 1], quat[:, 2], quat[:, 3]
+  return torch.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
 def check_usb_plugged(
     features: Mapping[str, torch.Tensor],
     *,
@@ -234,30 +286,46 @@ def check_usb_plugged(
     dz_range: tuple[float, float],
     gripper_range: tuple[float, float],
     released_norm: float,
+    port_quat_key: str | None = None,
+    usb_quat_key: str | None = None,
+    yaw_tol: float = 0.35,
 ) -> torch.Tensor:
   """Returns bool [nworld]: USB drive is plugged horizontally/angled into the port slot and released.
 
   The USB center relative to the port fixture (`pos_usb - pos_port`) must lie
-  within `dx_range` along X, within `y_tol` laterally in Y, and within
-  `dz_range` vertically in Z, with the gripper open.
+  within `dx_range` along the port's tunnel axis, within `y_tol` laterally, and
+  within `dz_range` vertically in Z, with the gripper open. When `port_quat_key`
+  is given, offsets are evaluated in the port's rotated local frame.
 
   Args:
     features: Environment feature dictionary.
     usb_key: Feature key for the USB body 3D position.
     port_key: Feature key for the port body 3D position.
-    dx_range: Allowed `(min, max)` X offset `x_usb - x_port` in meters.
-    y_tol: Maximum lateral Y offset `|y_usb - y_port|` in meters.
+    dx_range: Allowed `(min, max)` axial offset in meters.
+    y_tol: Maximum lateral offset in meters.
     dz_range: Allowed `(min, max)` Z offset `z_usb - z_port` in meters.
     gripper_range: Normalized gripper range `(closed, open)` in radians.
     released_norm: Minimum normalized opening for the gripper to count as open.
+    port_quat_key: Optional feature key for the port body `[w, x, y, z]` quat.
+    usb_quat_key: Optional feature key for the USB body `[w, x, y, z]` quat.
+    yaw_tol: Maximum folded yaw mismatch (rad) when both quats are provided.
 
   Returns:
     Boolean tensor of shape `[nworld]`.
   """
   usb_pos = features[usb_key]
   port_pos = features[port_key]
-  dx = usb_pos[:, 0] - port_pos[:, 0]
-  dy = torch.abs(usb_pos[:, 1] - port_pos[:, 1])
+  rel_x = usb_pos[:, 0] - port_pos[:, 0]
+  rel_y = usb_pos[:, 1] - port_pos[:, 1]
+  if port_quat_key is not None:
+    port_yaw = _quat_yaw(features[port_quat_key])
+    c, s = torch.cos(port_yaw), torch.sin(port_yaw)
+    dx = c * rel_x + s * rel_y
+    dy = torch.abs(-s * rel_x + c * rel_y)
+  else:
+    port_yaw = None
+    dx = rel_x
+    dy = torch.abs(rel_y)
   dz = usb_pos[:, 2] - port_pos[:, 2]
   ok = (
       (dx >= dx_range[0])
@@ -266,6 +334,12 @@ def check_usb_plugged(
       & (dz >= dz_range[0])
       & (dz <= dz_range[1])
   )
+  if port_yaw is not None and usb_quat_key is not None:
+    usb_yaw = _quat_yaw(features[usb_quat_key])
+    diff = torch.remainder(usb_yaw - port_yaw + torch.pi / 2, torch.pi) - (
+        torch.pi / 2
+    )
+    ok &= torch.abs(diff) < yaw_tol
   return ok & _released(features, usb_pos, gripper_range, released_norm)
 
 
@@ -277,15 +351,19 @@ def check_stacked(
     released_norm: float,
     xy_tol: float = 0.015,
     dz_range: tuple[float, float] = (0.022, 0.038),
+    ordered: bool = False,
 ) -> torch.Tensor:
   """Returns bool [nworld]: the objects form one vertical tower, released.
 
-  Objects are ordered by height; each consecutive pair must be within `xy_tol`
-  in XY and separated by a height in `dz_range`. Any stacking order counts.
+  Each consecutive pair must be within `xy_tol` in XY and separated by a height
+  in `dz_range`. When `ordered` is True, `object_keys` specifies the required
+  bottom-to-top order; otherwise objects are sorted by height and any stacking
+  order counts.
   """
   pos = torch.stack([features[k] for k in object_keys], dim=1)  # (n, k, 3)
-  order = torch.argsort(pos[..., 2], dim=1)
-  pos = torch.gather(pos, 1, order.unsqueeze(-1).expand_as(pos))
+  if not ordered:
+    order = torch.argsort(pos[..., 2], dim=1)
+    pos = torch.gather(pos, 1, order.unsqueeze(-1).expand_as(pos))
   ok = torch.ones_like(pos[:, 0, 0], dtype=torch.bool)
   for i in range(pos.shape[1] - 1):
     lo, hi = pos[:, i], pos[:, i + 1]
