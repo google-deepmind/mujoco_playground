@@ -87,6 +87,7 @@ from reaf.simulation.torch._src.common.mujoco_camera_device import MujocoCameraD
 from reaf.simulation.torch._src.common.mujoco_camera_device import RenderMode
 from reaf.simulation.torch._src.common.multi_asset_device import MultiAsset
 from reaf.simulation.torch._src.common.multi_asset_device import MultiAssetDevice
+from reaf.simulation.torch._src.common.processors import CommandNoise
 from reaf.simulation.torch._src.common.processors import DeltaActions
 from reaf.simulation.torch._src.common.processors import EncoderBias
 from reaf.simulation.torch._src.common.processors import StochasticSubstepCommands

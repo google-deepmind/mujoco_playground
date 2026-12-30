@@ -591,6 +591,77 @@ class EncoderBias(
     measurements[self._bias_key] = self._bias
 
 
+class CommandNoise(commands_processor.CommandsProcessor):
+  """Applies exploration noise to a task-layer command key.
+
+  Place at the start of ``TaskLayer.command_processors`` (after
+  ``ActionHistory`` and before ``TransformActions`` / ``DeltaActions``) and
+  call ``.mark_privileged()`` so ``make_deployment_config`` strips it.
+  """
+
+  def __init__(
+      self,
+      name: str = "",
+      *,
+      key: str,
+      noise: noise_lib.Noise,
+      noise_free_fraction: float = 0.0,
+      nworld: int = 1,
+      xpu_device: str = "cpu",
+  ) -> None:
+    if not 0.0 <= noise_free_fraction <= 1.0:
+      raise ValueError(
+          "noise_free_fraction must be in [0.0, 1.0], got"
+          f" {noise_free_fraction}."
+      )
+
+    self._name = name
+    self._key = key
+    self._modifier = noise_lib.build_modifier(noise, xpu_device)
+    num_unperturbed = int(round(noise_free_fraction * nworld))
+    self._unperturbed_mask: torch.Tensor | None = None
+    if num_unperturbed > 0:
+      self._unperturbed_mask = (
+          torch.arange(nworld, device=xpu_device) < num_unperturbed
+      )
+
+  @property
+  def name(self) -> str:
+    return self._name
+
+  def consumed_commands_spec(self) -> Mapping[str, gdmr_types.AnyArraySpec]:
+    return {
+        self._key: gdmr_types.UnboundedArraySpec(  # pyrefly: ignore[bad-assignment]
+            shape=(), dtype=float
+        )
+    }
+
+  def produced_commands_keys(self) -> set[str]:
+    return {self._key}
+
+  def process_commands(  # pyrefly: ignore[bad-override]
+      self, consumed_commands: Mapping[str, torch.Tensor]
+  ) -> Mapping[str, torch.Tensor]:
+    """Perturbs `key` on worlds outside the unperturbed prefix."""
+    value = consumed_commands[self._key]
+    noisy = self._modifier(value)
+    if self._unperturbed_mask is None:
+      return {self._key: noisy}
+
+    if value.shape[0] != self._unperturbed_mask.shape[0]:
+      raise ValueError(
+          "noise_free_fraction mask was built for"
+          f" nworld={self._unperturbed_mask.shape[0]}, but input has batch size"
+          f" {value.shape[0]}. Pass matching `nworld`."
+      )
+
+    mask = self._unperturbed_mask.view(-1, *([1] * (value.ndim - 1)))
+    return {self._key: torch.where(mask, value, noisy)}
+
+  def reset(self, env_mask: torch.Tensor | None = None) -> None:
+    del env_mask
+
+
 class TransformActions(commands_processor.CommandsProcessor):
   """Task-level action transform: scale -> offset -> clip.
 

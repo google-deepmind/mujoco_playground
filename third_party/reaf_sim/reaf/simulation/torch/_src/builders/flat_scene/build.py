@@ -189,6 +189,9 @@ def make_deployment_config(
     return out
 
   task_layer.feature_producers = _drop_privileged(task_layer.feature_producers)
+  task_layer.command_processors = _drop_privileged(
+      task_layer.command_processors
+  )
 
   # Shallow-copy `device_layer` rather than `copy.deepcopy` because device
   # components may hold unpicklable objects such as `mujoco.MjSpec`.

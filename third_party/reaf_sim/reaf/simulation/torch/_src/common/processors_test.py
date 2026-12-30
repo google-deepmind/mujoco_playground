@@ -503,6 +503,105 @@ class StochasticSubstepMeasurementsTest(absltest.TestCase):
     )
 
 
+class CommandNoiseTest(absltest.TestCase):
+
+  def test_unperturbed_mask_and_validation(self) -> None:
+    nworld = 8
+    cmd_noise = processors.CommandNoise(
+        key="actions",
+        noise=noise.uniform(0.5, 1.0, op="add"),
+        noise_free_fraction=0.25,
+        nworld=nworld,
+        xpu_device="cpu",
+    )
+    act = torch.full((nworld, 3), 0.25)
+    act_before = act.clone()
+    out = cmd_noise.process_commands({"actions": act})["actions"]
+
+    torch.testing.assert_close(act, act_before)
+    # Worlds [:2] stay unperturbed; worlds [2:] add U(0.5, 1.0) -> [0.75, 1.25].
+    torch.testing.assert_close(out[:2], act[:2])
+    self.assertTrue(((out[2:] >= 0.75) & (out[2:] <= 1.25)).all().item())
+
+    all_noisy = processors.CommandNoise(
+        key="actions",
+        noise=noise.uniform(0.5, 1.0, op="add"),
+        noise_free_fraction=0.0,
+        nworld=nworld,
+        xpu_device="cpu",
+    )
+    act_all = torch.full((nworld, 3), 0.25)
+    act_all_before = act_all.clone()
+    out_all = all_noisy.process_commands({"actions": act_all})["actions"]
+
+    torch.testing.assert_close(act_all, act_all_before)
+    self.assertTrue(((out_all >= 0.75) & (out_all <= 1.25)).all().item())
+
+    with self.assertRaisesRegex(ValueError, "noise_free_fraction"):
+      processors.CommandNoise(
+          key="actions",
+          noise=noise.uniform(0.0, 1.0),
+          noise_free_fraction=1.5,
+          xpu_device="cpu",
+      )
+    with self.assertRaisesRegex(ValueError, "noise_free_fraction"):
+      processors.CommandNoise(
+          key="actions",
+          noise=noise.uniform(0.0, 1.0),
+          noise_free_fraction=-0.1,
+          xpu_device="cpu",
+      )
+    with self.assertRaisesRegex(ValueError, "Pass matching `nworld`"):
+      cmd_noise.process_commands({"actions": torch.zeros((4, 3))})
+
+  def test_cuda_zero_sync_and_graph_replay(self) -> None:
+    if not torch.cuda.is_available():
+      self.skipTest("CUDA is not available")
+
+    cmd_noise = processors.CommandNoise(
+        key="actions",
+        noise=noise.uniform(0.1, 0.2, op="add"),
+        noise_free_fraction=0.5,
+        nworld=4,
+        xpu_device="cuda:0",
+    )
+    act = torch.ones((4, 2), device="cuda:0")
+    out_buf = torch.zeros((4, 2), device="cuda:0")
+
+    def run_step() -> None:
+      out_buf.copy_(cmd_noise.process_commands({"actions": act})["actions"])
+
+    run_step()
+    stream = torch.cuda.Stream(device="cuda:0")
+    graph = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph, stream=stream):
+      run_step()
+    stream.synchronize()
+
+    torch.cuda.synchronize()
+    prev = torch.cuda.get_sync_debug_mode()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+      torch.cuda.manual_seed(11)
+      graph.replay()
+      g_out1 = out_buf.clone()
+      graph.replay()
+      g_out2 = out_buf.clone()
+      torch.cuda.manual_seed(11)
+      run_step()
+      e_out1 = out_buf.clone()
+      run_step()
+      e_out2 = out_buf.clone()
+    finally:
+      torch.cuda.set_sync_debug_mode(prev)
+
+    torch.testing.assert_close(g_out1, e_out1)
+    torch.testing.assert_close(g_out2, e_out2)
+    torch.testing.assert_close(g_out1[:2], act[:2])
+    torch.testing.assert_close(g_out2[:2], act[:2])
+    self.assertFalse(torch.equal(g_out2[2:], g_out1[2:]))
+
+
 class TransformActionsTest(absltest.TestCase):
 
   def _make(

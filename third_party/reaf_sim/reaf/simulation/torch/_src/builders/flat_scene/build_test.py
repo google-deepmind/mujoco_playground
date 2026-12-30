@@ -619,6 +619,41 @@ class MakeDeploymentConfigTest(absltest.TestCase):
         ["io_proc", "priv_io_proc"],
     )
 
+  def test_drops_privileged_command_processors(self):
+    env_config = self._training_config()
+    env_config.task_layer.feature_producers = {}
+    env_config.task_layer.command_processors = {
+        "exploration_noise": (
+            config.Component(
+                processors.CommandNoise,
+                key="actions",
+                noise=noise.uniform(0.5, 1.0, op="add"),
+                noise_free_fraction=0.25,
+            ).mark_privileged()
+        ),
+        "transform": config.Component(
+            processors.TransformActions,
+            output_key="robot/ctrl",
+            scale=(2.0, 2.0),
+            offset=(1.0, 1.0),
+        ),
+    }
+
+    deploy_config = build.make_deployment_config(
+        env_config, observation_groups=["policy"]
+    )
+
+    self.assertEqual(
+        list(deploy_config.task_layer.command_processors), ["transform"]
+    )
+    self.assertEqual(
+        list(env_config.task_layer.command_processors),
+        ["exploration_noise", "transform"],
+    )
+    task_layer = build.build_task_layer(deploy_config)
+    out = task_layer.compute_final_commands({"actions": torch.zeros((1, 2))})
+    torch.testing.assert_close(out["robot/ctrl"], torch.ones((1, 2)))
+
 
 class ConfigTest(parameterized.TestCase):
 
