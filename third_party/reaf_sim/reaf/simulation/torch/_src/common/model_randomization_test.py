@@ -55,6 +55,9 @@ XML = """
     <pid name="test_pid" joint="joint2" kp="20" kv="2" ki="3"/>
     <pid name="pid_slew_no_ki" joint="joint2" kp="20" kv="2" slewmax="5"/>
   </actuator>
+  <contact>
+    <pair name="box1_box2" geom1="box1_geom" geom2="box2_geom" friction="0.5 0.5 0.01 0.001 0.001" solref="0.02 1.0"/>
+  </contact>
 </mujoco>
 """
 
@@ -145,6 +148,148 @@ class RandomizeFieldTest(parameterized.TestCase):
       self.assertTrue((new[:, geom_id, 0] <= 1.5).all())
       # Spin and roll friction (axes 1, 2) should be unchanged.
       torch.testing.assert_close(original[:, geom_id, 1:], new[:, geom_id, 1:])
+
+  def test_randomize_pair_solref_and_friction(self):
+    """Test per-axis randomization of pair_solref and pair_friction."""
+    orig_solref = self.model.pair_solref[:].clone()
+    orig_friction = self.model.pair_friction[:].clone()
+
+    pair_id = self.mj_model.pair("box1_box2").id
+    self.assertTrue((orig_solref[:, pair_id, 1] >= 0.5).all())
+    self.assertTrue((orig_friction[:, pair_id, 0] < 1.2).all())
+    model_randomization.randomize_field(
+        self.model,  # pyrefly: ignore[bad-argument-type]
+        self.spec,
+        self.device,
+        field="pair_solref",
+        pattern="box1_box2",
+        noise={
+            1: noise.Noise(dist=noise.Uniform(low=0.1, high=0.5), op="replace")
+        },
+    )
+    model_randomization.randomize_field(
+        self.model,  # pyrefly: ignore[bad-argument-type]
+        self.spec,
+        self.device,
+        field="pair_friction",
+        pattern="box1_box2",
+        noise={
+            0: noise.Noise(dist=noise.Uniform(low=1.2, high=2.5), op="replace")
+        },
+    )
+    self.assertEqual(
+        self.model.pending_set_const, torch_wrapper.SetConstLevel.NONE
+    )
+
+    new_solref = self.model.pair_solref[:]
+    dampratio = new_solref[:, pair_id, 1]
+    torch.testing.assert_close(
+        orig_solref[:, pair_id, 0], new_solref[:, pair_id, 0]
+    )
+    self.assertTrue((dampratio >= 0.1).all())
+    self.assertTrue((dampratio < 0.5).all())
+    self.assertTrue((dampratio != orig_solref[:, pair_id, 1]).all())
+    self.assertTrue((dampratio != dampratio[0]).any())
+
+    new_friction = self.model.pair_friction[:]
+    tangent1 = new_friction[:, pair_id, 0]
+    self.assertTrue((tangent1 >= 1.2).all())
+    self.assertTrue((tangent1 < 2.5).all())
+    self.assertTrue((tangent1 != orig_friction[:, pair_id, 0]).all())
+    self.assertTrue((tangent1 != tangent1[0]).any())
+    torch.testing.assert_close(
+        orig_friction[:, pair_id, 1:], new_friction[:, pair_id, 1:]
+    )
+
+  def test_randomize_pair_friction_isotropic(self):
+    """Test shared random draw across tangent1 and tangent2 via tuple key."""
+    orig_friction = self.model.pair_friction[:].clone()
+
+    pair_id = self.mj_model.pair("box1_box2").id
+    self.assertTrue((orig_friction[:, pair_id, 0] < 1.2).all())
+    model_randomization.randomize_field(
+        self.model,  # pyrefly: ignore[bad-argument-type]
+        self.spec,
+        self.device,
+        field="pair_friction",
+        pattern="box1_box2",
+        noise={
+            (0, 1): noise.Noise(
+                dist=noise.Uniform(low=1.2, high=2.5), op="replace"
+            )
+        },
+    )
+
+    new_friction = self.model.pair_friction[:]
+    tangent1 = new_friction[:, pair_id, 0]
+    tangent2 = new_friction[:, pair_id, 1]
+    self.assertTrue((tangent1 >= 1.2).all())
+    self.assertTrue((tangent1 < 2.5).all())
+    # Must actually draw distinct per-world values (not stay unchanged/const).
+    self.assertTrue((tangent1 != orig_friction[:, pair_id, 0]).all())
+    self.assertTrue((tangent1 != tangent1[0]).any())
+    # Both tangent axes share the exact same sampled draw per world.
+    self.assertTrue(torch.equal(tangent1, tangent2))
+    # Spin and rolling friction remain unchanged.
+    torch.testing.assert_close(
+        orig_friction[:, pair_id, 2:], new_friction[:, pair_id, 2:]
+    )
+    self.assertEqual(
+        self.model.pending_set_const, torch_wrapper.SetConstLevel.NONE
+    )
+
+  def test_randomize_pair_friction_isotropic_broadcast_scale(self):
+    """Test shared scale draw broadcast across worlds via tuple key."""
+    orig_friction = self.model.pair_friction[:].clone()
+    pair_id = self.mj_model.pair("box1_box2").id
+    self.assertTrue((orig_friction[:, pair_id, 0] > 0.0).all())
+    model_randomization.randomize_field(
+        self.model,  # pyrefly: ignore[bad-argument-type]
+        self.spec,
+        self.device,
+        field="pair_friction",
+        pattern="box1_box2",
+        noise={(0, 1): noise.uniform(2.0, 3.0, op="scale")},
+        broadcast_axes=(0,),
+    )
+    new_friction = self.model.pair_friction[:]
+    t1 = new_friction[:, pair_id, 0]
+    t2 = new_friction[:, pair_id, 1]
+    self.assertTrue(torch.equal(t1, t2))
+    # Broadcast along world axis gives every world the same scaled value.
+    self.assertTrue((t1 == t1[0]).all())
+    self.assertTrue((t1 >= 2.0 * orig_friction[:, pair_id, 0]).all())
+    self.assertTrue((t1 < 3.0 * orig_friction[:, pair_id, 0]).all())
+
+  def test_randomize_field_invalid_axis_groups(self):
+    """Test validation of empty, overlapping, and rotation per-axis dicts."""
+    with self.assertRaisesRegex(ValueError, "Empty axis group"):
+      model_randomization.randomize_field(
+          self.model,  # pyrefly: ignore[bad-argument-type]
+          self.spec,
+          self.device,
+          field="pair_friction",
+          pattern="box1_box2",
+          noise={(): noise.uniform(0.1, 0.2, op="replace")},
+      )
+    with self.assertRaisesRegex(ValueError, "Duplicate or overlapping axis"):
+      model_randomization.randomize_field(
+          self.model,  # pyrefly: ignore[bad-argument-type]
+          self.spec,
+          self.device,
+          field="pair_friction",
+          pattern="box1_box2",
+          noise={(0, 1): noise.uniform(0.1, 0.2), 0: noise.uniform(0.1, 0.2)},
+      )
+    with self.assertRaisesRegex(ValueError, "Rotation noise"):
+      model_randomization.randomize_field(
+          self.model,  # pyrefly: ignore[bad-argument-type]
+          self.spec,
+          self.device,
+          field="pair_friction",
+          pattern="box1_box2",
+          noise={(0, 1): noise.Noise(dist=noise.SO3Uniform(low=0.0, high=0.1))},
+      )
 
   def test_randomize_body_mass(self):
     """Test randomizing body mass with scale operation."""

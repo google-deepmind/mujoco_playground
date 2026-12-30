@@ -14,6 +14,7 @@
 
 """Model randomization utilities for domain randomization."""
 
+from collections.abc import Mapping
 import math as _math
 from typing import Callable
 from typing import Sequence
@@ -27,6 +28,73 @@ from reaf.simulation.torch._src.core import torch_wrapper
 from reaf.simulation.torch._src.core import types as reaf_types
 import torch
 
+_PerAxisNoise = (
+    Mapping[int, noise_module.Noise]
+    | Mapping[tuple[int, ...], noise_module.Noise]
+    | Mapping[int | tuple[int, ...], noise_module.Noise]
+)
+
+
+def _validate_per_axis_noise(
+    noise_by_axis: _PerAxisNoise,
+    last_dim: int,
+    field: str,
+) -> None:
+  """Rejects rotation noise, empty axis groups, and overlapping axes."""
+  seen_axes: set[int] = set()
+  for axis, axis_noise in noise_by_axis.items():
+    if noise_module.resolve_op(axis_noise) == "rotate":
+      raise ValueError(
+          f"Rotation noise (SO3) cannot be applied per-axis to '{field}';"
+          " pass a single Noise object (or use randomize_quat) instead."
+      )
+    indices = axis if isinstance(axis, tuple) else (axis,)
+    if not indices:
+      raise ValueError(f"Empty axis group in noise dict for '{field}'.")
+    for idx in indices:
+      norm_idx = idx + last_dim if idx < 0 else idx
+      if norm_idx in seen_axes:
+        raise ValueError(
+            f"Duplicate or overlapping axis {idx} in noise dict for '{field}'."
+        )
+      seen_axes.add(norm_idx)
+
+
+def _apply_per_axis_noise(
+    current: torch.Tensor,
+    noise_by_axis: _PerAxisNoise,
+    device: torch.device,
+    *,
+    broadcast_axes: tuple[int, ...],
+    field: str,
+) -> torch.Tensor:
+  """Applies per-axis noise specs to a rank-3 tensor."""
+  _validate_per_axis_noise(noise_by_axis, current.shape[-1], field)
+
+  result = current.clone()
+  for axis, axis_noise in noise_by_axis.items():
+    if isinstance(axis, tuple):
+      op = noise_module.resolve_op(axis_noise)
+      sampler = noise_module.build_sampler(axis_noise, device)
+      slice_shape = current[..., axis[0]].shape
+      sample_shape = tuple(
+          1 if i in broadcast_axes else dim for i, dim in enumerate(slice_shape)
+      )
+      sample = noise_module.sample_noise(
+          sampler, op, sample_shape, current.dtype, current.device
+      )
+      if broadcast_axes:
+        sample = sample.expand(slice_shape)
+      for idx in axis:
+        result[..., idx] = noise_module.apply_noise(
+            current[..., idx], sample, op
+        )
+    else:
+      result[..., axis] = noise_module.build_modifier(
+          axis_noise, device, broadcast_axes=broadcast_axes
+      )(current[..., axis])
+  return result
+
 
 def randomize_field(
     model: reaf_types.Model,
@@ -35,7 +103,7 @@ def randomize_field(
     *,
     field: str,
     pattern: str | tuple[str, ...],
-    noise: Union[noise_module.Noise, dict[int, noise_module.Noise]],
+    noise: Union[noise_module.Noise, _PerAxisNoise],
     env_mask: torch.Tensor | None = None,
     custom_post_processors: Union[
         None, Callable[..., None], Sequence[Callable[..., None]]
@@ -51,8 +119,8 @@ def randomize_field(
     device: Torch device.
     field: Full field name (e.g., "geom_friction", "body_mass").
     pattern: Name pattern(s) to match entities (regex supported).
-    noise: Noise configuration (e.g., Uniform, Gaussian) or a dict of noise
-      configurations per axis.
+    noise: Noise config, or a per-axis dict. Tuple keys share one random draw
+      across the listed axes (e.g. `(0, 1)` for isotropic `pair_friction`).
     env_mask: Optional boolean mask of environments to randomize.
     custom_post_processors: Optional custom post-processors to apply to the
       field after randomization. If None, default post-processors are applied
@@ -80,9 +148,9 @@ def randomize_field(
   full_tensor = getattr(model, field)
   if full_tensor.ndim == 2:
     # field with shape (nworld, dim1)
-    if isinstance(noise, dict):
+    if isinstance(noise, Mapping):
       if 0 in noise and len(noise) == 1:
-        noise = noise[0]  # convert {0: config} to config
+        noise = next(iter(noise.values()))  # convert {0: config} to config
       else:
         raise ValueError(
             f"Field '{field}' does not support per-axis noise dict: {noise}"
@@ -92,7 +160,7 @@ def randomize_field(
     )(current)
   elif full_tensor.ndim == 3:
     # field with shape (nworld, dim1, dim2)
-    if isinstance(noise, dict):
+    if isinstance(noise, Mapping):
       broadcast_axes = tuple(
           noise_module.normalize_axes(broadcast_axes, current.ndim)
       )
@@ -100,11 +168,13 @@ def randomize_field(
         raise ValueError(
             "broadcast_axes cannot include the last axis when noise is a dict."
         )
-      result = current.clone()
-      for axis, axis_noise in noise.items():  # randomization per-axis
-        result[..., axis] = noise_module.build_modifier(
-            axis_noise, device, broadcast_axes=broadcast_axes
-        )(current[..., axis])
+      result = _apply_per_axis_noise(
+          current,
+          noise,
+          device,
+          broadcast_axes=broadcast_axes,
+          field=field,
+      )
     else:
       # same randomization for all axes
       result = noise_module.build_modifier(

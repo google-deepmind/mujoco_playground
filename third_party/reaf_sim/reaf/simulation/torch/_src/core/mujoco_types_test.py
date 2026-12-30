@@ -45,6 +45,9 @@ _XML = """
   <equality>
     <joint name="eq" joint1="slide"/>
   </equality>
+  <contact>
+    <pair name="box_ball" geom1="box_geom" geom2="ball_geom"/>
+  </contact>
 </mujoco>
 """
 
@@ -68,6 +71,7 @@ class GetSpecByObjTypeTest(parameterized.TestCase):
       (mujoco.mjtObj.mjOBJ_SENSOR, "jpos"),
       (mujoco.mjtObj.mjOBJ_TENDON, "ten"),
       (mujoco.mjtObj.mjOBJ_EQUALITY, "eq"),
+      (mujoco.mjtObj.mjOBJ_PAIR, "box_ball"),
   )
   def test_accessor_returns_named_object(self, obj_type, name):
     result = mujoco_types.get_spec_by_obj_type(self.spec, obj_type, name)
@@ -87,6 +91,12 @@ class ResolveNamesTest(absltest.TestCase):
         self.spec, mujoco.mjtObj.mjOBJ_BODY, "box"
     )
     self.assertEqual(result, ["box"])
+
+  def test_pair_names(self):
+    result = mujoco_types.resolve_names(
+        self.spec, mujoco.mjtObj.mjOBJ_PAIR, "box_.*"
+    )
+    self.assertEqual(result, ["box_ball"])
 
   def test_regex_str(self):
     result = mujoco_types.resolve_names(

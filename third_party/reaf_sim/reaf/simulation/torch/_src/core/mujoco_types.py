@@ -46,6 +46,7 @@ SPEC_TYPE_INFO: dict[type, tuple[mujoco.mjtObj, str, str]] = {
     mujoco.MjsSensor: (mujoco.mjtObj.mjOBJ_SENSOR, "sensor_", "sensor"),
     mujoco.MjsTendon: (mujoco.mjtObj.mjOBJ_TENDON, "tendon_", "tendon"),
     mujoco.MjsEquality: (mujoco.mjtObj.mjOBJ_EQUALITY, "eq_", "equality"),
+    mujoco.MjsPair: (mujoco.mjtObj.mjOBJ_PAIR, "pair_", "pair"),
 }
 
 OBJ_TYPE_TO_ACCESSOR: dict[mujoco.mjtObj, str] = {
@@ -80,8 +81,8 @@ def resolve_names(
   Args:
     spec: MjSpec to search.
     objtype: mujoco.mjtObj (mjOBJ_GEOM, mjOBJ_BODY, mjOBJ_XBODY, mjOBJ_JOINT,
-      mjOBJ_ACTUATOR, mjOBJ_SENSOR, mjOBJ_CAMERA, mjOBJ_LIGHT, mjOBJ_SITE, or
-      mjOBJ_TENDON).
+      mjOBJ_ACTUATOR, mjOBJ_SENSOR, mjOBJ_CAMERA, mjOBJ_LIGHT, mjOBJ_SITE,
+      mjOBJ_TENDON, or mjOBJ_PAIR).
     pattern: Full-name regex pattern (or tuple of patterns).
 
   Returns:
@@ -111,6 +112,8 @@ def resolve_names(
     all_names = [s.name for s in spec.sites if s.name]
   elif objtype == mujoco.mjtObj.mjOBJ_TENDON:
     all_names = [t.name for t in spec.tendons if t.name]
+  elif objtype == mujoco.mjtObj.mjOBJ_PAIR:
+    all_names = [p.name for p in spec.pairs if p.name]
   else:
     raise ValueError(f"Unsupported objtype: {objtype}")
 

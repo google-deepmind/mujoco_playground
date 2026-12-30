@@ -43,6 +43,8 @@ Upcoming Version (not yet released)
   all-``False`` ``env_mask`` dry-run.
 - Moved tensor fields inside ``Noise`` and other ``optree``-registered dataclasses (``namespace="reaf_sim"``) to
   ``xpu_device`` on attach.
+- Added ``mjOBJ_PAIR`` (``pair_``) support and tuple-key shared draws (e.g. ``(0, 1)`` for isotropic
+  ``pair_friction``) to :func:`~reaf.simulation.torch.randomize_field`.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------
