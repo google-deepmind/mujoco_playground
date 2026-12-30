@@ -60,6 +60,30 @@ class DeviceLayer:
     self._nworld = simulator.nworld
     self._xpu_device = simulator.xpu_device
     self._devices = devices
+    # Skip un-overridden Device base hooks (assumed to be no-ops).
+    base = device_module.Device
+    self._command_devices = tuple(
+        d
+        for d in devices
+        if getattr(type(d), "set_substep_commands", None)
+        is not base.set_substep_commands
+    )
+    self._substep_devices = tuple(
+        d
+        for d in devices
+        if getattr(type(d), "on_substep", None) is not base.on_substep
+    )
+    self._step_devices = tuple(
+        d
+        for d in devices
+        if getattr(type(d), "on_step", None) is not base.on_step
+    )
+    self._measurement_devices = tuple(
+        d
+        for d in devices
+        if getattr(type(d), "get_measurements", None)
+        is not base.get_measurements
+    )
     self._substep_commands_processors = substep_commands_processors
     self._substep_measurements_processors = substep_measurements_processors
     self._privileged_measurements: tuple[str, ...] = ()
@@ -269,7 +293,7 @@ class DeviceLayer:
   def update_measurements(self) -> None:
     """Reads all devices and processes their measurements, without hooks."""
     measurements: dict[str, torch.Tensor] = {}
-    for dev in self._devices:
+    for dev in self._measurement_devices:
       measurements.update(dev.get_measurements(self.sim))
     self._snapshot_privileged(measurements)
 
@@ -337,7 +361,7 @@ class DeviceLayer:
     for processor in self._substep_commands_processors:
       processor.process_substep_commands(self.sim, current_substep_commands)
 
-    for dev in self._devices:
+    for dev in self._command_devices:
       dev.set_substep_commands(self.sim, current_substep_commands)
 
   @profile.trace(color=profile.Section.OBSERVATIONS)
@@ -346,16 +370,18 @@ class DeviceLayer:
     # If there are no processors, skip get_measurements() until the last
     # substep.
     if not is_last_substep and not self._substep_measurements_processors:
-      for dev in self._devices:
+      for dev in self._substep_devices:
         dev.on_substep(self.sim)
       return
 
     measurements = self._latest_measurements
     measurements.clear()
-    for dev in self._devices:
+    for dev in self._substep_devices:
       dev.on_substep(self.sim)
-      if is_last_substep:
+    if is_last_substep:
+      for dev in self._step_devices:
         dev.on_step(self.sim)
+    for dev in self._measurement_devices:
       measurements.update(dev.get_measurements(self.sim))
     self._snapshot_privileged(measurements)
 

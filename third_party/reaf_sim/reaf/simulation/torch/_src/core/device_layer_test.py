@@ -1696,6 +1696,40 @@ class DeviceLayerTest(parameterized.TestCase):
         meas["x"], torch.full((nworld, 1), 3.0, device=xpu_device)
     )
 
+  def test_prefilters_overridden_device_hooks(self, impl, xpu_device):
+    nworld = _nworld(impl)
+
+    class CmdOnlyDevice(_Device):
+
+      def set_substep_commands(
+          self,
+          simulator: simulator_module.Simulator,
+          consumed_substep_commands: Mapping[str, torch.Tensor],
+      ) -> None:
+        del simulator, consumed_substep_commands
+
+    class NoOpDevice(_Device):
+      pass
+
+    class MeasOnlyDevice(_Device):
+
+      def get_measurements(
+          self, simulator: simulator_module.Simulator
+      ) -> Mapping[str, torch.Tensor]:
+        del simulator
+        return {"x": torch.zeros((nworld, 1), device=xpu_device)}
+
+    cmd_dev = CmdOnlyDevice("c")
+    noop_dev = NoOpDevice("n")
+    meas_dev = MeasOnlyDevice("x")
+    dl = _make_device_layer(
+        impl, xpu_device, devices=[cmd_dev, noop_dev, meas_dev]
+    )
+    self.assertEqual(dl._command_devices, (cmd_dev,))
+    self.assertEqual(dl._substep_devices, ())
+    self.assertEqual(dl._step_devices, ())
+    self.assertEqual(dl._measurement_devices, (meas_dev,))
+
 
 @parameterized.named_parameters(("cpu", "cpu"), ("cuda", "cuda:0"))
 class DeviceLayerGraphCaptureTest(parameterized.TestCase):
