@@ -56,6 +56,31 @@ uv run --extra so101 --extra rl playground deploy so101_pick_cube \
     --checkpoint=/tmp/rslrl_logs/so101_pick_cube_vision
 ```
 
+### Run the Policy with ExecuTorch
+
+[ExecuTorch](https://docs.pytorch.org/executorch/stable/index.html) runs a policy exported to a `.pte` file, without RSL-RL. Export the actor with the runner's `export_policy_to_executorch()`, which is on RSL-RL's `extras` branch and not on PyPI yet, so this command installs RSL-RL from GitHub:
+
+```bash
+uv run --extra rl --with executorch==1.6.0 --with "rsl-rl-lib @ git+https://github.com/leggedrobotics/rsl_rl.git@88c61aa654257d29b5553fe11dc2ad53b2f69c9e" python -c '
+from mujoco_playground.tasks.manipulation.pick_cube.so101.deploy import env, run
+runner = run.load_runner(env.create_sim_env(), "/tmp/rslrl_logs/so101_pick_cube_vision")
+runner.export_policy_to_executorch("/tmp/rslrl_logs/so101_pick_cube_vision")'
+```
+
+Then pass the `.pte` file to `--checkpoint`:
+
+```bash
+uv run --extra so101 --with executorch==1.6.0 playground deploy so101_pick_cube \
+    --mode=sim \
+    --impl=cpp \
+    --checkpoint=/tmp/rslrl_logs/so101_pick_cube_vision/policy.pte
+```
+
+* executorch 1.6.0 needs torch 2.15. `--with` adds both for that run only, without changing `.venv`.
+* On a machine synced with `make sync-cu12` or `make sync-cpu`, add `--group cu12` or `--group cpu`, as to every `uv run`. Also add `--index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match`, or `--with` downloads torch for CUDA 13 (3 GB), which these machines cannot use. With this index use `--impl=cpp`, because `--impl=warp` puts the simulation on the GPU and needs the CUDA build of torch.
+* On Linux without a display, export with `MUJOCO_GL=egl`. The export loads Triton, which crashes next to OSMesa.
+* Pass `backend="cuda"` to `export_policy_to_executorch()` for an NVIDIA GPU. This export needs driver 580 or newer, a CUDA toolkit and a C++ compiler, and also writes a `.ptd` weights file, which has to stay next to the `.pte`. The program holds code for the GPU, CPU architecture and system libraries of the machine that exported it, so export it on a machine like the one that runs the policy.
+
 ---
 
 ## 3. Deploy on Real Hardware (`--mode=real`)
@@ -70,7 +95,7 @@ uv run --extra so101 --extra rl playground deploy so101_pick_cube \
 
 ### Hardware Behavior & Useful Flags
 
-* **Homing & Shutdown**: At the start of every episode, the real arm smoothly cosine-interpolates to the training hover pose (`--homing_duration_secs=2.0`). When the session ends (`Ctrl-C` or `--num_episodes`), the arm safely parks at its rest pose before torque is released.
+* **Homing & Shutdown**: At the start of every episode, the real arm smoothly cosine-interpolates to the training hover pose (`--homing_duration_secs=2.0`). When the session ends (`Ctrl-C`, `--num_episodes`, or an error after setup, such as a checkpoint that fails to load), the arm safely parks at its rest pose before torque is released. If parking fails, for example because a servo does not answer, the torque is released where the arm is and it drops, so keep the space below it clear. A servo that does not answer can keep its torque. `Ctrl-C` does nothing while the arm parks, so cut its power to stop it. Closing the terminal or `kill` skips all of this: the arm keeps its torque.
 * **Calibration Offsets & Domain Randomization**: Manual middle-pose calibration on the physical SO101 arm can easily be off by 1–2+ cm in end-effector height. `SO101PickCubeVision` trains with per-episode calibration bias randomization to tolerate moderate calibration error, but larger offsets will eventually degrade grasp success or cause the robot to slam the table— **recalibrate the follower arm if it consistently reaches too low or hovers too high above the table**.
 * We tested on 3 different robot setups under various lighting conditions, but there may still be visual domain gap with darker shadows. If you see this, **make sure the lighting conditions prevent darker shadows**, or help submit a more robust domain randomization recipe for the pixels inputs!
 * `--control_freq_hz` modifies the control frequency for smoother motions

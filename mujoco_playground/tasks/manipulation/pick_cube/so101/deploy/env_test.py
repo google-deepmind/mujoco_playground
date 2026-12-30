@@ -14,11 +14,13 @@
 
 """Tests that the real deployment environment matches the simulated one."""
 
+import signal
 from typing import Any
 from typing import Mapping
 from unittest import mock
 
 from absl.testing import absltest
+from absl.testing import parameterized
 from dm_env import specs
 from mujoco_playground.robots.so101.real import constant
 from mujoco_playground.robots.so101.real import device as real_device
@@ -104,7 +106,7 @@ def observation_shapes(timestep: Any) -> dict[str, tuple[int, ...]]:
   }
 
 
-class PickCubeEnvTest(absltest.TestCase):
+class PickCubeEnvTest(parameterized.TestCase):
 
   def create_real_env(
       self,
@@ -194,12 +196,70 @@ class PickCubeEnvTest(absltest.TestCase):
     robot = FakeRobot()
     camera = FakeCamera(sim_constant.WRIST_CAM_RGB)
     env = self.create_real_env(robot, camera)
+    self.assertFalse(robot.disconnected or camera.closed)
 
     env.close()
 
     self.assertTrue(robot.disconnected)
     self.assertTrue(camera.closed)
     self.assertCountEqual(robot.bus.goals, constant.JOINTS)
+
+  def test_closing_releases_the_hardware_when_parking_fails(self):
+    robot = FakeRobot()
+    camera = FakeCamera(sim_constant.WRIST_CAM_RGB)
+    env = self.create_real_env(robot, camera)
+    robot.bus.sync_read = mock.Mock(side_effect=RuntimeError("no answer"))
+
+    with (
+        self.assertLogs(level="ERROR"),
+        self.assertRaisesRegex(RuntimeError, "no answer"),
+    ):
+      env.close()
+
+    self.assertTrue(robot.disconnected)
+    self.assertTrue(camera.closed)
+
+  def test_closing_ignores_sigint(self):
+    robot = FakeRobot()
+    env = self.create_real_env(robot, FakeCamera(sim_constant.WRIST_CAM_RGB))
+    robot.bus.sync_write = lambda *args, **kwargs: signal.raise_signal(
+        signal.SIGINT
+    )
+    robot.disconnect = robot.bus.sync_write
+    on_sigint = mock.Mock()
+    orig_sigint = signal.signal(signal.SIGINT, on_sigint)
+    self.addCleanup(signal.signal, signal.SIGINT, orig_sigint)
+
+    env.close()
+
+    on_sigint.assert_not_called()
+    self.assertEqual(signal.getsignal(signal.SIGINT), on_sigint)
+
+  @parameterized.named_parameters(
+      ("camera", "create_wrist_camera_device", False, False),
+      ("arm", "connect_follower", True, False),
+      ("later_step", "create_device_layer", True, True),
+  )
+  def test_releases_the_hardware_when_setup_fails(
+      self, step, camera_opened, arm_connected
+  ):
+    robot = FakeRobot()
+    camera = FakeCamera(sim_constant.WRIST_CAM_RGB)
+    with (
+        mock.patch.object(
+            real_device, "connect_follower", return_value=(robot, CALIBRATION)
+        ) as connect,
+        mock.patch.object(
+            real_device, "create_wrist_camera_device", return_value=camera
+        ),
+        mock.patch.object(real_device, step, side_effect=OSError("failed")),
+    ):
+      with self.assertRaisesRegex(OSError, "failed"):
+        pick_cube_env.create_real_env(target_pos=(0.25, 0.0, 0.15))
+
+    self.assertEqual(camera.closed, camera_opened)
+    self.assertEqual(connect.called, arm_connected)
+    self.assertEqual(robot.disconnected, arm_connected)
 
   def test_real_env_forwards_camera_config_and_handles_640x480(self):
     robot = FakeRobot()

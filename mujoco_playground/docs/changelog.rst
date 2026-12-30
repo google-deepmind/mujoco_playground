@@ -15,6 +15,12 @@ Upcoming Version
   under ``mujoco_playground.tasks.evaluation.mujoco.box_taping`` with a default dual-YAM (``yam_linear_4310``)
   embodiment, pure MuJoCo/NumPy scoring, and pre-settled keyframes.
 - Re-exported ``compose``, ``SceneFn``, ``EmbodimentFn``, and ``TaskFn`` from ``mujoco_playground.evaluation``.
+- The SO-101 pick-cube deploy script now also parks the arm and releases its torque after an error once the env is
+  created, such as a checkpoint that fails to load. It also releases the torque when parking fails, and ``Ctrl-C`` in
+  the viewer no longer stops parking. The script no longer powers the arm when the calibration file is missing or the
+  camera does not open.
+- The SO-101 pick-cube deploy script runs a policy exported to ExecuTorch with RSL-RL's
+  ``export_policy_to_executorch()``: pass the ``.pte`` file to ``--checkpoint``.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------
