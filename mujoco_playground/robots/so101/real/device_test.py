@@ -14,6 +14,8 @@
 
 """Tests for the SO101 REAF device and its raw-tick frame."""
 
+from unittest import mock
+
 from absl.testing import absltest
 from mujoco_playground.robots.so101.real import constant
 from mujoco_playground.robots.so101.real import device
@@ -175,6 +177,22 @@ class SO101FollowerDeviceTest(absltest.TestCase):
     self.device.close()
 
     self.assertTrue(self.arm.disconnected)
+
+
+class ConnectFollowerTest(absltest.TestCase):
+
+  def test_a_failing_calibration_does_not_open_the_bus(self):
+    with (
+        mock.patch.object(device, "get_ports"),
+        mock.patch.object(device.bus_mod, "FeetechBus") as bus,
+        mock.patch.object(
+            device.get_calibration, "load", side_effect=OSError("failed")
+        ),
+    ):
+      with self.assertRaisesRegex(OSError, "failed"):
+        device.connect_follower()
+
+    bus.return_value.connect.assert_not_called()
 
 
 if __name__ == "__main__":

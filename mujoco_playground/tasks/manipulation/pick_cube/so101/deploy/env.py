@@ -16,11 +16,15 @@
 
 from collections.abc import Mapping
 from collections.abc import Sequence
+import contextlib
 import math
+import signal
+import threading
 import time
 from typing import Any
 from typing import Literal
 
+from absl import logging
 from dm_env import specs
 from mujoco_playground import wrapper
 from mujoco_playground._src.real.common import clock_device
@@ -149,19 +153,28 @@ class Shutdown(reaf_environment.EnvironmentCloser):
 
   @override
   def close(self) -> None:
-    motion.cosine_interpolate(
-        self._actuator.write,
-        start_pose=np.asarray(
-            self._state.get_measurements()[
-                f"{self._state.name}/{constant.JOINT_POS}"
-            ]
-        ),
-        target_pose=_REST_POSE,
-        duration_secs=self._duration_secs,
-        control_timestep=self._control_timestep,
-    )
-    self._camera.close()
-    self._robot.disconnect()
+    with contextlib.ExitStack() as stack:
+      if threading.current_thread() is threading.main_thread():
+        prev_sigint = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        stack.callback(signal.signal, signal.SIGINT, prev_sigint)
+      stack.callback(self._robot.disconnect)
+      stack.callback(self._camera.close)
+      try:
+        motion.cosine_interpolate(
+            self._actuator.write,
+            start_pose=np.asarray(
+                self._state.get_measurements()[
+                    f"{self._state.name}/{constant.JOINT_POS}"
+                ]
+            ),
+            target_pose=_REST_POSE,
+            duration_secs=self._duration_secs,
+            control_timestep=self._control_timestep,
+        )
+      except Exception:
+        # Log first: releasing servos that do not answer can take half a minute.
+        logging.exception("Failed to park the arm. Releasing its torque.")
+        raise
 
 
 def create_sim_env(
@@ -204,58 +217,63 @@ def create_real_env(
   )
   control_timestep = deploy_cfg.sim.control_timestep
 
-  robot, calibration = real_device.connect_follower()
   clock = clock_device.ClockDevice()
   model = build.build_scene(deploy_cfg).compile()
-  state = real_device.SO101ArmStateDevice(
-      robot.bus,
-      calibration,
-      home_qpos=_HOVER_POSE,
-      control_timestep=control_timestep,
-      model=model,
-  )
-  actuator = real_device.SO101ArmActuatorDevice(robot.bus, calibration)
-  target = TargetDevice(target_pos)
-  camera = real_device.create_wrist_camera_device(
-      name=sim_constant.WRIST_CAM_RGB,
-      config=camera_config,
-  )
+  with contextlib.ExitStack() as stack:
+    camera = real_device.create_wrist_camera_device(
+        name=sim_constant.WRIST_CAM_RGB,
+        config=camera_config,
+    )
+    stack.callback(camera.close)
+    robot, calibration = real_device.connect_follower()
+    stack.callback(robot.disconnect)
+    state = real_device.SO101ArmStateDevice(
+        robot.bus,
+        calibration,
+        home_qpos=_HOVER_POSE,
+        control_timestep=control_timestep,
+        model=model,
+    )
+    actuator = real_device.SO101ArmActuatorDevice(robot.bus, calibration)
+    target = TargetDevice(target_pos)
 
-  device_layer = real_device.create_device_layer(
-      clock,
-      state,
-      actuator,
-      target,
-      camera,
-      control_period_seconds=control_timestep,
-  )
+    device_layer = real_device.create_device_layer(
+        clock,
+        state,
+        actuator,
+        target,
+        camera,
+        control_period_seconds=control_timestep,
+    )
 
-  return torch_environment.Environment(
-      device_layer=wrapper.TorchDeviceLayerWrapper(
-          device_layer,
-          sim=None,
-          control_timestep=control_timestep,
-          xpu_device="cpu",
-      ),
-      task_layer=build.build_task_layer(deploy_cfg),
-      observation_space_adapter=functional_observation.FunctionalObservationAdapter(
-          observations=deploy_cfg.observation_adapter,
-          xpu_device="cpu",
-          nworld=1,
-      ),
-      environment_reset=HomingReset(
-          clock=clock,
-          state=state,
-          actuator=actuator,
-          duration_secs=homing_duration_secs,
-          control_timestep=control_timestep,
-      ),
-      environment_closer=Shutdown(
-          robot=robot,
-          camera=camera,
-          state=state,
-          actuator=actuator,
-          duration_secs=homing_duration_secs,
-          control_timestep=control_timestep,
-      ),
-  )
+    env = torch_environment.Environment(
+        device_layer=wrapper.TorchDeviceLayerWrapper(
+            device_layer,
+            sim=None,
+            control_timestep=control_timestep,
+            xpu_device="cpu",
+        ),
+        task_layer=build.build_task_layer(deploy_cfg),
+        observation_space_adapter=functional_observation.FunctionalObservationAdapter(
+            observations=deploy_cfg.observation_adapter,
+            xpu_device="cpu",
+            nworld=1,
+        ),
+        environment_reset=HomingReset(
+            clock=clock,
+            state=state,
+            actuator=actuator,
+            duration_secs=homing_duration_secs,
+            control_timestep=control_timestep,
+        ),
+        environment_closer=Shutdown(
+            robot=robot,
+            camera=camera,
+            state=state,
+            actuator=actuator,
+            duration_secs=homing_duration_secs,
+            control_timestep=control_timestep,
+        ),
+    )
+    stack.pop_all()
+    return env

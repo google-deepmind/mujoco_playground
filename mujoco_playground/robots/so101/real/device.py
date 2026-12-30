@@ -344,13 +344,14 @@ def _load_calibration(role: str) -> Calibration:
 def connect_follower() -> tuple[bus_mod.FeetechBus, Calibration]:
   """Returns a connected follower and its calibration; the bus is used raw."""
   robot = bus_mod.FeetechBus(get_ports.resolve(constant.FOLLOWER))
+  calibration = _load_calibration(constant.FOLLOWER)
   robot.connect()
   try:
     robot.configure_follower()
   except Exception:
     robot.disconnect(disable_torque=False)
     raise
-  return robot, _load_calibration(constant.FOLLOWER)
+  return robot, calibration
 
 
 def _raw_joint_range(
