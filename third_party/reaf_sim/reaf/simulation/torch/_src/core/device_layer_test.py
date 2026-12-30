@@ -1648,6 +1648,54 @@ class DeviceLayerTest(parameterized.TestCase):
         meas["x"], torch.full((nworld, 1), 1.0, device=xpu_device)
     )
 
+  def test_skips_interior_get_measurements_without_processors(
+      self, impl, xpu_device
+  ):
+    nworld = _nworld(impl)
+
+    class CountingDevice(_Device):
+
+      def __init__(self):
+        super().__init__("x")
+        self.on_substep_calls = 0
+        self.on_step_calls = 0
+        self.get_measurements_calls = 0
+
+      def on_substep(self, simulator: simulator_module.Simulator) -> None:
+        del simulator
+        self.on_substep_calls += 1
+
+      def on_step(self, simulator: simulator_module.Simulator) -> None:
+        del simulator
+        self.on_step_calls += 1
+
+      def get_measurements(
+          self, simulator: simulator_module.Simulator
+      ) -> Mapping[str, torch.Tensor]:
+        del simulator
+        self.get_measurements_calls += 1
+        return {
+            "x": torch.full(
+                (nworld, 1), float(self.on_substep_calls), device=xpu_device
+            )
+        }
+
+    dev = CountingDevice()
+    dl = _make_device_layer(impl, xpu_device, n_substeps=3, devices=[dev])
+    dl.begin_stepping()
+    dev.on_substep_calls = 0
+    dev.on_step_calls = 0
+    dev.get_measurements_calls = 0
+
+    meas = dl.step({})
+
+    self.assertEqual(dev.on_substep_calls, 3)
+    self.assertEqual(dev.on_step_calls, 1)
+    self.assertEqual(dev.get_measurements_calls, 1)
+    torch.testing.assert_close(
+        meas["x"], torch.full((nworld, 1), 3.0, device=xpu_device)
+    )
+
 
 @parameterized.named_parameters(("cpu", "cpu"), ("cuda", "cuda:0"))
 class DeviceLayerGraphCaptureTest(parameterized.TestCase):

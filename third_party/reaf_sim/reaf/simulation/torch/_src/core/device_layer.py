@@ -343,6 +343,13 @@ class DeviceLayer:
   @profile.trace(color=profile.Section.OBSERVATIONS)
   def _substep_measurements(self, *, is_last_substep: bool = False) -> None:
     """Advances per-substep state and reads and processes measurements."""
+    # If there are no processors, skip get_measurements() until the last
+    # substep.
+    if not is_last_substep and not self._substep_measurements_processors:
+      for dev in self._devices:
+        dev.on_substep(self.sim)
+      return
+
     measurements = self._latest_measurements
     measurements.clear()
     for dev in self._devices:
