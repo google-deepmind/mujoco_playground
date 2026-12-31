@@ -1019,6 +1019,93 @@ class TorchWrapper(Generic[T], NoSetAttr):
     self._bound_cache[key] = bound
     return bound
 
+  def bind_tree(
+      self,
+      model: "TorchWrapper[mjw.Model | mujoco.MjModel]",
+      body: mujoco.MjsBody | str,
+  ) -> "BoundTreeAccessor":
+    """Binds a Data object to the kinematic subtree rooted at ``body``.
+
+    Args:
+      model: Wrapped ``Model`` paired with this ``Data``.
+      body: Root ``MjsBody`` or body name of the kinematic subtree to bind.
+
+    Returns:
+      A cached :class:`BoundTreeAccessor` with ``root``, ``joints``, and
+      ``bodies`` handles for the subtree.
+    """
+    if not isinstance(self._obj, (mjw.Data, mujoco.MjData)):
+      raise TypeError("bind_tree() is only supported for Data objects")
+    if not isinstance(model, TorchWrapper) or not isinstance(
+        model.obj, (mjw.Model, mujoco.MjModel)
+    ):
+      raise TypeError(
+          "bind_tree() requires a model wrapper as the first argument,"
+          f" got {model}."
+      )
+    mj_model = (
+        model._indexer._ref_model  # pylint: disable=protected-access
+        if model._indexer is not None  # pylint: disable=protected-access
+        else None
+    )
+    if mj_model is None:
+      raise ValueError(
+          "bind_tree() requires mj_model to be passed to TorchWrapper."
+      )
+    if isinstance(body, str):
+      body_id = int(mj_model.body(body).id)
+    elif isinstance(body, mujoco.MjsBody):
+      if body.id < 0 or body.id >= mj_model.nbody:
+        raise ValueError(f"Invalid body ID: {body.id}.")
+      body_id = body.id
+    else:
+      raise TypeError(
+          f"bind_tree() requires an MjsBody or str body, got {body}."
+      )
+
+    if body_id == 0:
+      raise ValueError("bind_tree() cannot be called on worldbody.")
+
+    key = ("data_tree", body_id)
+    if key in self._bound_cache:
+      return self._bound_cache[key]
+
+    body_ids = [body_id]
+    in_tree = {body_id}
+    for b in range(body_id + 1, mj_model.nbody):
+      if int(mj_model.body_parentid[b]) in in_tree:
+        in_tree.add(b)
+        body_ids.append(b)
+    root_free: list[int] = []
+    non_free: list[int] = []
+    for j in range(mj_model.njnt):
+      j_body = int(mj_model.jnt_bodyid[j])
+      if j_body not in in_tree:
+        continue
+      if mj_model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE:
+        root_free.append(j)
+      else:
+        non_free.append(j)
+
+    assert len(root_free) <= 1
+    # pylint: disable=protected-access
+    tree = BoundTreeAccessor(
+        root=(
+            BoundDataAccessor._from_ids(self, model, "jnt_", root_free[0])
+            if root_free
+            else None
+        ),
+        joints=(
+            BoundDataAccessor._from_ids(self, model, "jnt_", non_free)
+            if non_free
+            else None
+        ),
+        bodies=BoundDataAccessor._from_ids(self, model, "", body_ids),
+    )
+    # pylint: enable=protected-access
+    self._bound_cache[key] = tree
+    return tree
+
   def register_graph_capture_callback(
       self, callback: Callable[[], None]
   ) -> None:
@@ -1237,6 +1324,31 @@ class BoundDataAccessor:
     if is_single:
       ids = ids[0]
 
+    self._init_from_ids(data_wrapper, model_wrapper, self.prefix, ids)
+
+  @classmethod
+  def _from_ids(
+      cls,
+      data_wrapper: "TorchWrapper",
+      model_wrapper: "TorchWrapper",
+      prefix: str,
+      ids: int | Sequence[int],
+  ) -> "BoundDataAccessor":
+    accessor = cls.__new__(cls)
+    accessor.specs = ()
+    accessor._init_from_ids(data_wrapper, model_wrapper, prefix, ids)
+    return accessor
+
+  def _init_from_ids(
+      self,
+      data_wrapper: "TorchWrapper",
+      model_wrapper: "TorchWrapper",
+      prefix: str,
+      ids: int | Sequence[int],
+  ) -> None:
+    self.data = data_wrapper
+    self.model = model_wrapper
+    self.prefix = prefix
     self.device = data_wrapper.qpos.device
     self.id = torch.tensor(ids, dtype=torch.int, device=self.device)
     self._id_index_key: int | torch.Tensor = (
@@ -1349,6 +1461,15 @@ class BoundDataAccessor:
       curr = target_tensor[:, indices]
       mask = env_mask.view(-1, *([1] * (curr.ndim - 1)))
       target_tensor[:, indices] = torch.where(mask, value, curr)
+
+
+@dataclasses.dataclass(frozen=True)
+class BoundTreeAccessor:
+  """Binds a Data object to a kinematic subtree rooted at a body."""
+
+  root: BoundDataAccessor | None
+  joints: BoundDataAccessor | None
+  bodies: BoundDataAccessor
 
 
 class BoundModelAccessor:

@@ -45,6 +45,9 @@ Upcoming Version (not yet released)
   ``xpu_device`` on attach.
 - Added ``mjOBJ_PAIR`` (``pair_``) support and tuple-key shared draws (e.g. ``(0, 1)`` for isotropic
   ``pair_friction``) to :func:`~reaf.simulation.torch.randomize_field`.
+- Extended :meth:`~reaf.simulation.torch.TorchWrapper.bind_pattern` to wrapped ``Data`` and added
+  :meth:`~reaf.simulation.torch.TorchWrapper.bind_tree` returning ``BoundTreeAccessor`` (``.root``, ``.joints``,
+  ``.bodies``) for kinematic subtrees.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------

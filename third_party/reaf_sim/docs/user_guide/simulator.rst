@@ -53,8 +53,10 @@ tensor views of MuJoCo buffers (sharing memory with ``wp.array`` for ``Impl.WARP
     sim.data.ctrl[:] = torch.randn_like(sim.data.ctrl)
     sim.data.qvel[env_mask] = 0.0
 
-Named ``MjSpec`` elements (bodies, joints, geoms, actuators, sensors, sites) can be accessed via ``bind`` or
-``bind_pattern``. Passing a single ``MjStruct`` omits the element axis (``(nworld, ...)``), whereas passing a sequence
+Named ``MjSpec`` elements (bodies, joints, geoms, actuators, sensors, sites) can be accessed via ``bind``,
+``bind_pattern``, or ``bind_tree`` (accepting an ``MjsBody`` or body name and returning ``.root``, ``.joints``, and
+``.bodies`` handles for a kinematic subtree).
+Passing a single ``MjStruct`` omits the element axis (``(nworld, ...)``), whereas passing a sequence
 or calling ``bind_pattern`` always preserves it as dim 1 (``(nworld, n_elements, ...)``, including ``(nworld, 1, ...)``
 for single-element matches):
 
@@ -72,6 +74,10 @@ for single-element matches):
 
     joints = sim.data.bind_pattern(sim.model, spec, mujoco.mjtObj.mjOBJ_JOINT, ".*_hip")
     joints.qpos  # (nworld, n_matched)
+
+    tree = sim.data.bind_tree(sim.model, "torso")
+    tree.root.set("qpos", root_pose, env_mask=env_mask)
+    tree.joints.set("qpos", joint_pos, env_mask=env_mask)
 
 Single elements can also be accessed by name or integer ID without an ``MjSpec`` using MuJoCo-style accessors
 (``actuator``, ``body``, ``camera``, ``equality``, ``geom``, ``joint``, ``keyframe``, ``light``, ``material``,

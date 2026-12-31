@@ -1380,6 +1380,178 @@ class BindTest(parameterized.TestCase):
       with self.assertRaises(ValueError):
         raw.joint("hip")
 
+  @parameterized.parameters(types.Impl.CPP, types.Impl.WARP)
+  def test_bind_tree(self, backend: types.Impl):
+    xml = """
+    <mujoco>
+      <worldbody>
+        <body name="torso" pos="0 0 1">
+          <freejoint name="root"/>
+          <geom size="0.1"/>
+          <body name="thigh" pos="0 0 -0.2">
+            <joint name="hip" type="hinge" axis="0 1 0"/>
+            <geom size="0.05"/>
+            <body name="shin" pos="0 0 -0.2">
+              <joint name="knee" type="hinge" axis="0 1 0"/>
+              <geom size="0.05"/>
+            </body>
+          </body>
+        </body>
+        <body name="arm" pos="2 0 0">
+          <joint name="shoulder" type="hinge" axis="0 0 1"/>
+          <geom size="0.05"/>
+        </body>
+        <body name="box" pos="-2 0 1">
+          <freejoint name="box_free"/>
+          <geom size="0.1"/>
+        </body>
+        <body name="post" pos="0 2 0">
+          <geom size="0.1"/>
+        </body>
+      </worldbody>
+    </mujoco>
+    """
+    s = mujoco.MjSpec.from_string(xml)
+    m = s.compile()
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+
+    nworld = 1 if backend == types.Impl.CPP else 5
+    mw = wrap_model(backend, m, nworld=nworld)
+    dw = wrap_data(backend, m, d, nworld=nworld)
+
+    # Floating-base articulated tree (string name and MjsBody share cache).
+    robot = dw.bind_tree(mw, "torso")
+    self.assertIs(robot, dw.bind_tree(mw, s.body("torso")))
+    self.assertIsNotNone(robot.root)
+    self.assertIsNotNone(robot.joints)
+    assert robot.root is not None and robot.joints is not None
+    self.assertEqual(robot.root.qpos.shape, (nworld, 7))
+    self.assertEqual(robot.root.qvel.shape, (nworld, 6))
+    self.assertEqual(robot.joints.qpos.shape, (nworld, 2))
+    self.assertEqual(robot.joints.qvel.shape, (nworld, 2))
+    self.assertEqual(robot.bodies.xpos.shape, (nworld, 3, 3))
+
+    # Masked writes update only selected worlds and leave sibling trees intact.
+    mask = torch.zeros(nworld, dtype=torch.bool, device=dw.qpos.device)
+    mask[0] = True
+    new_root = torch.tensor(
+        [[1.0, 2.0, 3.0, 1.0, 0.0, 0.0, 0.0]] * nworld,
+        dtype=dw.qpos.dtype,
+        device=dw.qpos.device,
+    )
+    new_joints = torch.tensor(
+        [[0.25, -0.5]] * nworld,
+        dtype=dw.qpos.dtype,
+        device=dw.qpos.device,
+    )
+    robot.root.set("qpos", new_root, env_mask=mask)
+    robot.joints.set("qpos", new_joints, env_mask=mask)
+    np.testing.assert_allclose(
+        robot.root.qpos.cpu().numpy()[0], [1.0, 2.0, 3.0, 1.0, 0.0, 0.0, 0.0]
+    )
+    np.testing.assert_allclose(robot.joints.qpos.cpu().numpy()[0], [0.25, -0.5])
+    if nworld > 1:
+      np.testing.assert_allclose(
+          robot.root.qpos.cpu().numpy()[1], [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0]
+      )
+      np.testing.assert_allclose(robot.joints.qpos.cpu().numpy()[1], [0.0, 0.0])
+
+    # Subtree rooted at an interior MjsBody (cold MjsBody path).
+    leg = dw.bind_tree(mw, s.body("thigh"))
+    self.assertIsNone(leg.root)
+    assert leg.joints is not None
+    self.assertEqual(leg.joints.qpos.shape, (nworld, 2))
+    self.assertEqual(leg.bodies.xpos.shape, (nworld, 2, 3))
+    np.testing.assert_allclose(
+        leg.bodies.xpos.cpu().numpy()[0],
+        np.stack([d.body("thigh").xpos, d.body("shin").xpos]),
+    )
+
+    # Fixed-base tree: root is None, joints/bodies bound.
+    arm = dw.bind_tree(mw, "arm")
+    self.assertIsNone(arm.root)
+    self.assertIsNotNone(arm.joints)
+    assert arm.joints is not None
+    self.assertEqual(arm.joints.qpos.shape, (nworld, 1))
+    self.assertEqual(arm.bodies.xpos.shape, (nworld, 1, 3))
+    np.testing.assert_allclose(arm.joints.qpos.cpu().numpy()[0], [0.0])
+
+    # Free-floating rigid body: root bound, joints is None.
+    box = dw.bind_tree(mw, "box")
+    self.assertIsNotNone(box.root)
+    self.assertIsNone(box.joints)
+    assert box.root is not None
+    self.assertEqual(box.root.qpos.shape, (nworld, 7))
+    self.assertEqual(box.bodies.xpos.shape, (nworld, 1, 3))
+    np.testing.assert_allclose(
+        box.root.qpos.cpu().numpy()[0, :3], [-2.0, 0.0, 1.0]
+    )
+
+    # Static/welded body: root and joints are None, bodies bound.
+    post = dw.bind_tree(mw, "post")
+    self.assertIsNone(post.root)
+    self.assertIsNone(post.joints)
+    self.assertEqual(post.bodies.xpos.shape, (nworld, 1, 3))
+    np.testing.assert_allclose(
+        post.bodies.xpos.cpu().numpy()[0], [[0.0, 2.0, 0.0]]
+    )
+    self.assertEqual(post.bodies.specs, ())
+
+    with self.assertRaises(TypeError):
+      mw.bind_tree(mw, s.body("torso"))
+    with self.assertRaises(TypeError):
+      mw.opt.bind_tree(mw, s.body("torso"))
+    with self.assertRaises(TypeError):
+      dw.bind_tree(dw, s.body("torso"))
+    with self.assertRaises(TypeError):
+      dw.bind_tree(mw, s.joint("root"))
+    with self.assertRaises(AttributeError):
+      robot.root = None  # pyrefly: ignore[read-only]
+    uncompiled = mujoco.MjSpec.from_string(xml)
+    with self.assertRaises(ValueError):
+      dw.bind_tree(mw, uncompiled.body("torso"))
+    with self.assertRaises(KeyError):
+      dw.bind_tree(mw, "nonexistent")
+
+  def test_bind_tree_requires_mj_model(self):
+    xml = """
+    <mujoco>
+      <worldbody>
+        <body name="torso">
+          <geom size="0.1"/>
+        </body>
+      </worldbody>
+    </mujoco>
+    """
+    m = mujoco.MjModel.from_xml_string(xml)
+    d = mujoco.MjData(m)
+    raw_m = torch_wrapper.TorchWrapper(mjw.put_model(m), nworld=1)
+    raw_d = torch_wrapper.TorchWrapper(mjw.put_data(m, d, nworld=1))
+    with self.assertRaises(ValueError):
+      raw_d.bind_tree(raw_m, "torso")
+
+  def test_bind_tree_worldbody_with_free_joint_raises(self):
+    xml = """
+    <mujoco>
+      <worldbody>
+        <body name="box">
+          <freejoint name="box_free"/>
+          <geom size="0.1"/>
+        </body>
+      </worldbody>
+    </mujoco>
+    """
+    s = mujoco.MjSpec.from_string(xml)
+    m = s.compile()
+    d = mujoco.MjData(m)
+    mw = wrap_model(types.Impl.CPP, m, nworld=1)
+    dw = wrap_data(types.Impl.CPP, m, d, nworld=1)
+    with self.assertRaises(ValueError):
+      dw.bind_tree(mw, s.worldbody)
+    with self.assertRaises(ValueError):
+      dw.bind_tree(mw, "world")
+
   def test_mimo_actuators_bind(self):
     """Port of mujoco bindings_test.test_named_indexing_mimo_actuators."""
     xml = """
