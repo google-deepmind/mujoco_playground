@@ -20,6 +20,7 @@ import pathlib
 from typing import Mapping
 from typing import Sequence
 
+from absl import logging
 from mujoco_playground._src import paths
 
 
@@ -107,10 +108,30 @@ def config_path(robot: str) -> pathlib.Path:
   return pathlib.Path(paths.local_dir() / f"{robot}_ports.json")
 
 
+def _read_config(path: pathlib.Path) -> dict[str, str]:
+  """Reads an existing config, backing up a file that cannot be read."""
+  try:
+    config = json.loads(path.read_text())
+  except json.JSONDecodeError:
+    config = None
+  if isinstance(config, dict):
+    return config
+
+  backup = path.with_suffix(".corrupt.json")
+  path.replace(backup)
+  logging.warning(
+      "%s could not be read as a role-to-serial-number map. It has been moved"
+      " to %s (recover it by hand if needed) and a fresh file will be written.",
+      path,
+      backup,
+  )
+  return {}
+
+
 def write_port_config(robot: str, roles: Mapping[str, str]) -> pathlib.Path:
   """Writes a robot's port config, preserving any existing roles."""
   path = config_path(robot)
-  merged = json.loads(path.read_text()) if path.is_file() else {}
+  merged = _read_config(path) if path.is_file() else {}
   merged.update(roles)
   path.write_text(json.dumps(merged, indent=2, sort_keys=True) + "\n")
   return path
@@ -134,6 +155,11 @@ def load_port_config(
         f"{path} is not valid JSON ({exc}). Regenerate it with:\n\n   "
         f" {scan_command}\n"
     ) from exc
+  if not isinstance(serial_numbers, dict):
+    raise PortResolutionError(
+        f"{path} is not a role-to-serial-number map. Regenerate it with:\n\n   "
+        f" {scan_command}\n"
+    )
 
   missing = [role for role in roles if not serial_numbers.get(role)]
   if missing:
