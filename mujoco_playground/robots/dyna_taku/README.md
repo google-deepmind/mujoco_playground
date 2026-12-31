@@ -41,3 +41,45 @@ model = spec.compile()
 Use `constant.py` for canonical joint, actuator, camera, and site names when
 binding `reaf-sim` devices (e.g., `ActuatorDevice`, `CameraDevice`) in
 downstream tasks.
+
+## Laundry scene
+
+Inspect Taku with two front-loading appliances in the MuJoCo viewer.
+The doors open away from the gap between machines. Each has a passive
+hinge and a handle. The drums are stationary and hollow, so objects
+can be placed inside. The example provides the scene geometry only.
+
+```python
+import mujoco
+import mujoco.viewer
+from mujoco_playground.robots.dyna_taku.sim import laundry
+
+model = laundry.laundry_scene().compile()
+data = mujoco.MjData(model)
+mujoco.mj_resetDataKeyframe(model, data, model.key("home").id)
+mujoco.mj_forward(model, data)
+mujoco.viewer.launch(model, data)
+```
+
+Use the `home` keyframe for open doors or set `washer_hinge` and
+`dryer_hinge` to zero to close them. The original Taku actuator names
+and order are unchanged.
+
+## Optional costumes
+
+To add a costume in the laundry example, replace the line that compiles
+the model with the following lines. Pick a name from `wardrobe.OUTFITS`.
+
+```python
+from mujoco_playground.robots.dyna_taku.sim import wardrobe
+
+spec = laundry.laundry_scene()
+wardrobe.dress(spec, "chef")
+model = spec.compile()
+```
+
+You can also call `wardrobe.dress` on a fresh `scene.taku()` before adding
+a prefix or attaching it to another scene. The pieces follow the head,
+torso and upper arms. They have zero mass and disabled collisions.
+They can intersect nearby surfaces or obscure camera observations,
+especially with eyewear. Omit the call for the original appearance.
