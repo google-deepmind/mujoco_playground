@@ -41,3 +41,26 @@ model = spec.compile()
 Use `constant.py` for canonical joint, actuator, camera, and site names when
 binding `reaf-sim` devices (e.g., `ActuatorDevice`, `CameraDevice`) in
 downstream tasks.
+
+## Laundry scene
+
+Inspect Taku with two front-loading appliances in the MuJoCo viewer.
+The doors open away from the gap between machines. Each has a passive
+hinge and a handle. The drums are stationary and hollow, so objects
+can be placed inside. The example provides the scene geometry only.
+
+```python
+import mujoco
+import mujoco.viewer
+from mujoco_playground.robots.dyna_taku.sim import laundry
+
+model = laundry.laundry_scene().compile()
+data = mujoco.MjData(model)
+mujoco.mj_resetDataKeyframe(model, data, model.key("home").id)
+mujoco.mj_forward(model, data)
+mujoco.viewer.launch(model, data)
+```
+
+Use the `home` keyframe for open doors or set `washer_hinge` and
+`dryer_hinge` to zero to close them. The original Taku actuator names
+and order are unchanged.
