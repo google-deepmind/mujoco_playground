@@ -124,6 +124,9 @@ class HomingReset(torch_environment.EnvironmentReset):
         duration_secs=self._duration_secs,
         control_timestep=self._control_timestep,
     )
+    # Refresh cached joint positions after homing so step 0 differentiates
+    # joint velocity from the hover pose rather than the pre-homing pose.
+    self._state.get_measurements()
     self._clock.reset()
 
 
