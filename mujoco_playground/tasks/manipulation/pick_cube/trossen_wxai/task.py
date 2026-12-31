@@ -14,6 +14,7 @@
 
 """Trossen WXAI robot configuration for pick task."""
 
+import mujoco
 from mujoco_playground.robots.trossen_wxai.sim import constant as trossen_constant
 from mujoco_playground.robots.trossen_wxai.sim import scene as trossen_scene
 from mujoco_playground.tasks.manipulation.pick_cube import mdp
@@ -27,6 +28,20 @@ from reaf.simulation.torch import processors
 import torch
 
 
+def _prioritize_finger_geoms(spec: mujoco.MjSpec) -> None:
+  """Makes the finger collision geoms set the friction of their contacts.
+
+  At equal priority, MuJoCo takes the larger friction of the two geoms, so the
+  cube's friction would override any smaller value randomized on a finger.
+  """
+  for side in ("left", "right"):
+    body = spec.body(f"right/gripper_{side}")
+    for i, geom in enumerate(body.geoms):
+      if geom.contype:
+        geom.name = geom.name or f"{body.name}_geom_{i}"
+        geom.priority = 1
+
+
 def right_arm_pick_cube_env() -> config.Environment:
   """Pick cube env using only the right arm (left arm is passive)."""
   cfg = pick_task.pick_cube_env()
@@ -36,6 +51,7 @@ def right_arm_pick_cube_env() -> config.Environment:
   for actuator in list(cfg.base_scene.actuators):
     if actuator.name.startswith("left/"):
       cfg.base_scene.delete(actuator)
+  _prioritize_finger_geoms(cfg.base_scene)
 
   # Split robot_state into arm and gripper
   cfg.device_layer.devices["arm_state"] = config.Component(
@@ -245,7 +261,7 @@ def right_arm_pick_cube_env() -> config.Environment:
   # Domain randomization
   dr_terms = cfg.resetters["domain_randomization"].runtime_params["terms"]
   assert isinstance(dr_terms, dict)
-  gripper_pattern = r"right/gripper_(left|right)_pad"
+  gripper_pattern = r"right/gripper_(left|right)_(pad|geom_\d+)"
   dr_terms["geom_friction"].params["pattern"] = gripper_pattern
   dr_terms["geom_size"].params["pattern"] = r"cube/cube"
   dr_terms["geom_size"].params["noise"] = noise.uniform(

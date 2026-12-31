@@ -20,6 +20,9 @@ Upcoming Version
   under ``mujoco_playground.tasks.evaluation.mujoco.box_taping`` with a default dual-YAM (``yam_linear_4310``)
   embodiment, pure MuJoCo/NumPy scoring, and pre-settled keyframes.
 - Re-exported ``compose``, ``SceneFn``, ``EmbodimentFn``, and ``TaskFn`` from ``mujoco_playground.evaluation``.
+- Fixed friction randomization in the Trossen WidowX AI pick cube tasks: the cube's friction overrode every smaller value
+  sampled for the gripper pads, and the other finger collision geoms were not randomized. All finger collision geoms now
+  have contact priority 1 and are randomized.
 
 Version 1.1.1 (December 16, 2026)
 ---------------------------------
