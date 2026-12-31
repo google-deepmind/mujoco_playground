@@ -446,14 +446,3 @@ class ActuatorDevice(device.Device):
         self._data.act[:, self._act_zero_ids] = torch.where(
             env_mask.unsqueeze(1), 0.0, curr_zero
         )
-
-  def set_act(self, env_mask: torch.Tensor | None, act: torch.Tensor) -> None:
-    """Set actuator activation state for specified environments."""
-    act = act.to(dtype=self._data.act.dtype)
-    if env_mask is None:
-      self._data.act[:, self._act_ids] = act
-    else:
-      curr = self._data.act[:, self._act_ids]
-      self._data.act[:, self._act_ids] = torch.where(
-          env_mask.unsqueeze(1), act, curr
-      )

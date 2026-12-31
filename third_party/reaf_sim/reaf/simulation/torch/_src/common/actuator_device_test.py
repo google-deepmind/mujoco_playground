@@ -526,7 +526,7 @@ class RuntimeTest(parameterized.TestCase):
 
   @parameterized.parameters(types.Impl.CPP, types.Impl.WARP)
   def test_muscle_activations_and_actuator_kinematics(self, impl: types.Impl):
-    """ActuatorDevice exposes act, actuator_length, actuator_velocity, and set_act."""
+    """ActuatorDevice exposes act, actuator_length, and actuator_velocity."""
     nworld = 1 if impl == types.Impl.CPP else 2
     xml = """
     <mujoco>
@@ -563,7 +563,6 @@ class RuntimeTest(parameterized.TestCase):
         ],
         nworld=nworld,
     )
-    xpu_device = sim.data.act.device
 
     specs_dict = dev.substep_measurements_spec()
     self.assertEqual(specs_dict["dc/act"].shape, (1,))
@@ -575,7 +574,7 @@ class RuntimeTest(parameterized.TestCase):
     sim.data.qpos[:, 2] = -0.35
     sim.data.qvel[:, 1] = 0.4
     sim.data.qvel[:, 2] = -0.6
-    dev.set_act(None, torch.full((nworld, 1), 0.75, device=xpu_device))
+    sim.data.act[:, 1] = 0.75
     sim.forward()
 
     m = dev.get_measurements(sim)
@@ -591,15 +590,6 @@ class RuntimeTest(parameterized.TestCase):
         sim.data.actuator_velocity[:, [1, 2]].cpu().numpy(),
         rtol=1e-5,
     )
-
-    if nworld > 1:
-      mask = torch.tensor([True, False], device=xpu_device)
-      dev.set_act(mask, torch.tensor([[0.2], [0.9]], device=xpu_device))
-      np.testing.assert_allclose(
-          dev.get_measurements(sim)["dc/act"].cpu().numpy(),
-          [[0.2], [0.75]],
-          rtol=1e-5,
-      )
 
   def test_joint_acc_measurement(self) -> None:
     xml = """
