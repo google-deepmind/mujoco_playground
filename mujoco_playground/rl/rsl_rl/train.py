@@ -41,6 +41,7 @@ except ImportError:
 from mujoco_playground._src import xpu
 from mujoco_playground._src.rl import env_registry
 from mujoco_playground._src.rl import rng
+from mujoco_playground._src.rl.rsl_rl import checkpoint
 from mujoco_playground._src.rl.rsl_rl import vecenv_wrapper
 
 _REMOTE_LOG_DIR = flags.DEFINE_string(
@@ -72,7 +73,8 @@ _LOG_DIR = flags.DEFINE_string(
 _RESUME_PATH = flags.DEFINE_string(
     "resume_path",
     None,
-    "Path to the checkpoint to resume training from.",
+    "Checkpoint to resume training from: a model_*.pt file, or a directory"
+    " whose latest model_*.pt is used.",
 )
 _ENV_OVERRIDES = flags.DEFINE_string(
     "env_overrides",
@@ -327,7 +329,7 @@ def main(argv, device: str | int | None = None):
       runner.writer.flush()
     logging.info("Logged hparams to TensorBoard dir %s", log_dir)
 
-  if _RESUME_PATH.value and epath.Path(_RESUME_PATH.value).exists():
+  if _RESUME_PATH.value:
     logging.info("Loading from checkpoint: %s", _RESUME_PATH.value)
     load_cfg = {
         "actor": True,
@@ -338,7 +340,9 @@ def main(argv, device: str | int | None = None):
         "iteration": True,
     }
     runner.load(
-        str(_RESUME_PATH.value), load_cfg=load_cfg, map_location=device_str
+        checkpoint.read_checkpoint(_RESUME_PATH.value),
+        load_cfg=load_cfg,
+        map_location=device_str,
     )
 
   runner.learn(
