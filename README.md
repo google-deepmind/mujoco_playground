@@ -63,7 +63,7 @@ uv pip install --default-index https://pypi.org/simple "playground>=1.1"
 ```
 
 > [!NOTE]
-> On Linux with CUDA 12 drivers, install with `--index https://download.pytorch.org/whl/cu129 -f https://github.com/NVIDIA/warp/releases/expanded_assets/v1.18.0 "warp-lang==1.18.0+cu12" "playground[rl]>=1.1"`.
+> On Linux with CUDA 12 drivers, install with `--index https://download.pytorch.org/whl/cu129 -f https://github.com/NVIDIA/warp/releases/expanded_assets/v1.20.0 "warp-lang==1.20.0+cu12" "playground[rl]>=1.1"`.
 
 ## Getting Started
 
@@ -113,8 +113,8 @@ uvx --default-index https://pypi.org/simple --python 3.14 "playground[rl]>=1.1" 
 # Train SO101PickCube (CUDA 12 driver)
 uvx --default-index https://pypi.org/simple --python 3.14 \
   --index https://download.pytorch.org/whl/cu129 \
-  -f https://github.com/NVIDIA/warp/releases/expanded_assets/v1.18.0 \
-  --with "warp-lang==1.18.0+cu12" \
+  -f https://github.com/NVIDIA/warp/releases/expanded_assets/v1.20.0 \
+  --with "warp-lang==1.20.0+cu12" \
   "playground[rl]>=1.1" train rsl_rl \
   --env=SO101PickCube \
   --logdir=/tmp/rslrl_logs/so101_pick_cube
@@ -122,8 +122,8 @@ uvx --default-index https://pypi.org/simple --python 3.14 \
 # Play trained policy in MuJoCo Studio web viewer
 uvx --default-index https://pypi.org/simple --python 3.14 \
   --index https://download.pytorch.org/whl/cu129 \
-  -f https://github.com/NVIDIA/warp/releases/expanded_assets/v1.18.0 \
-  --with "warp-lang==1.18.0+cu12" \
+  -f https://github.com/NVIDIA/warp/releases/expanded_assets/v1.20.0 \
+  --with "warp-lang==1.20.0+cu12" \
   "playground[rl]>=1.1" play rsl_rl \
   --env=SO101PickCube \
   --resume_path=/tmp/rslrl_logs/so101_pick_cube
