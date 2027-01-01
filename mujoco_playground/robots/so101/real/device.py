@@ -424,5 +424,8 @@ def _radians_to_raw(
     )
     lo, hi = _raw_joint_range(joint, motor_calibration)
     rel = min(max(rel, lo), hi)
-    out[joint] = int(motor_calibration[joint]["zero"] + round(rel))
+    out[joint] = (
+        int(motor_calibration[joint]["zero"] + round(rel))
+        % constant.TICKS_PER_TURN
+    )
   return out
