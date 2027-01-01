@@ -1025,6 +1025,29 @@ class PrintmakingEvalTest(parameterized.TestCase):
     gc.collect()
     self.assertEmpty(bridge._devices)  # pylint: disable=protected-access
 
+  def test_subthreshold_lowering_marks_tiles_dirty_and_reports_volume(
+      self,
+  ) -> None:
+    sub = config.SubstrateSpec(
+        name='test_subthreshold',
+        size_x_m=0.015,
+        size_y_m=0.015,
+        grid_spacing_m=0.001,
+        thickness_m=0.005,
+    )
+    block = carving_physics.BlockState(sub, tile_cells=8)
+    block.dirty_tiles[:] = False
+    block.hfield_dirty_tiles[:] = False
+
+    pts = np.array([[0.0, 0.0, sub.thickness_m - 5e-8]], dtype=np.float64)
+    removed = block.lower_bilinear_footprint(pts, radius_cells=2.0)
+
+    self.assertGreater(removed, 0.0)
+    self.assertAlmostEqual(block.last_removed_volume_m3, removed, places=15)
+    self.assertAlmostEqual(block.carved_volume_m3(), removed, places=15)
+    self.assertTrue(bool(block.dirty_tiles.any()))
+    self.assertTrue(bool(block.hfield_dirty_tiles.any()))
+
 
 if __name__ == '__main__':
   absltest.main()

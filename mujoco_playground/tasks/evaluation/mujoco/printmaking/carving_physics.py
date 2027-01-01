@@ -476,18 +476,14 @@ class BlockState:
       patch_min = float(sub_h.min())
       if patch_min < self._cached_min_height_m:
         self._cached_min_height_m = patch_min
-    dr0 = r_min
-    dr1 = r_max + 1
-    dc0 = c_min
-    dc1 = c_max + 1
+    dropped = diff > np.float32(0.0)
+    dr_any = np.flatnonzero(dropped.any(axis=1))
+    dc_any = np.flatnonzero(dropped.any(axis=0))
+    dr0 = int(dr_any[0]) + r_min
+    dr1 = int(dr_any[-1]) + r_min + 1
+    dc0 = int(dc_any[0]) + c_min
+    dc1 = int(dc_any[-1]) + c_min + 1
     if self._carved_bounds is not None:
-      dropped = diff > np.float32(0.0)
-      dr_any = np.flatnonzero(dropped.any(axis=1))
-      dc_any = np.flatnonzero(dropped.any(axis=0))
-      dr0 = int(dr_any[0]) + r_min
-      dr1 = int(dr_any[-1]) + r_min + 1
-      dc0 = int(dc_any[0]) + c_min
-      dc1 = int(dc_any[-1]) + c_min + 1
       br0, br1, bc0, bc1 = self._carved_bounds
       if br0 == br1:
         self._carved_bounds = (dr0, dr1, dc0, dc1)
@@ -498,20 +494,12 @@ class BlockState:
             min(bc0, dc0),
             max(bc1, dc1),
         )
-    changed = diff > np.float32(1e-7)
-    if not changed.any():
-      return 0.0
     self.last_removed_volume_m3 = removed_vol
     if record_undercut:
-      sub_u = self.undercut_m[r_min : r_max + 1, c_min : c_max + 1]
-      np.maximum(sub_u, np.where(changed, diff, 0.0), out=sub_u)
-    if self._carved_bounds is None:
-      r_any = np.flatnonzero(changed.any(axis=1))
-      c_any = np.flatnonzero(changed.any(axis=0))
-      dr0 = int(r_any[0]) + r_min
-      dr1 = int(r_any[-1]) + r_min + 1
-      dc0 = int(c_any[0]) + c_min
-      dc1 = int(c_any[-1]) + c_min + 1
+      changed = diff > np.float32(1e-7)
+      if changed.any():
+        sub_u = self.undercut_m[r_min : r_max + 1, c_min : c_max + 1]
+        np.maximum(sub_u, np.where(changed, diff, 0.0), out=sub_u)
     # Border vertices shared between neighboring tiles mark both tiles dirty.
     tr0 = max(0, (dr0 - 1) // self.tile_cells)
     tr1 = min(self.ntile_y - 1, (dr1 - 1) // self.tile_cells)
