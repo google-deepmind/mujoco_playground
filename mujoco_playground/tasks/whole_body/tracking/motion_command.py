@@ -191,7 +191,7 @@ class MotionReferenceProducer(feature_producer.FeatureProducer):
     episode_failed = self._fail_latch & env_mask
     if torch.any(episode_failed):
       fail_bins = self._fail_bin[episode_failed]
-      self._current_bin_failed[:] = torch.bincount(
+      self._current_bin_failed += torch.bincount(
           fail_bins, minlength=self.bin_count
       ).to(self._current_bin_failed.dtype)
 

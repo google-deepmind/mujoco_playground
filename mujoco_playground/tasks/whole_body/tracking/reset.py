@@ -186,6 +186,7 @@ class MotionResetter(environment.EnvironmentReset):
     ended = motion_ref.advance_time_steps()
     if ended.any():
       motion_ref.sample_time_steps(ended)
+      motion_ref.clear_fail_latch(ended)
       self._teleport_to_reference(ended)
       self._env.device_layer.forward()
 

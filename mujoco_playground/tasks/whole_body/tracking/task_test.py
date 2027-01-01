@@ -23,6 +23,7 @@ import mujoco
 from mujoco_playground.robots.g1.sim import device as g1_device
 from mujoco_playground.robots.g1.sim import scene as g1_scene
 from mujoco_playground.tasks.whole_body.tracking import motion_command
+from mujoco_playground.tasks.whole_body.tracking import reset as tracking_reset
 from mujoco_playground.tasks.whole_body.tracking import task
 import numpy as np
 from reaf.simulation.torch import flat_scene as build
@@ -168,6 +169,84 @@ class TrackingEnvTest(parameterized.TestCase):
     self.assertNotEmpty(robot_materials)
     for i in robot_materials:
       self.assertAlmostEqual(float(mj_model.mat_rgba[i, 3]), 1.0, places=5)
+
+
+class AdaptiveSamplingTest(absltest.TestCase):
+
+  def test_adaptive_sampling_accumulates_failures_across_partial_resets(self):
+    prod = motion_command.MotionReferenceProducer(
+        nworld=2,
+        body_indexes=[0, 1],
+        num_joints=2,
+        num_bodies=2,
+        anchor_body_index=0,
+        sampling_mode="adaptive",
+        adaptive_alpha=0.5,
+    )
+    # pylint: disable=protected-access
+    prod._fail_latch[:] = torch.tensor([True, False])
+    prod._fail_bin[:] = torch.tensor([0, 0])
+    prod.sample_time_steps(torch.tensor([True, False]))
+    prod.clear_fail_latch(torch.tensor([True, False]))
+
+    prod._fail_latch[:] = torch.tensor([False, True])
+    prod._fail_bin[:] = torch.tensor([0, 1])
+    prod.sample_time_steps(torch.tensor([False, True]))
+    prod.clear_fail_latch(torch.tensor([False, True]))
+    # pylint: enable=protected-access
+
+    self.assertEqual(float(prod._current_bin_failed[0]), 1.0)  # pylint: disable=protected-access
+    self.assertEqual(float(prod._current_bin_failed[1]), 1.0)  # pylint: disable=protected-access
+
+  def test_clip_end_wrap_clears_fail_latch(self):
+    prod = motion_command.MotionReferenceProducer(
+        nworld=1,
+        body_indexes=[0],
+        num_joints=0,
+        num_bodies=1,
+        anchor_body_index=0,
+        sampling_mode="adaptive",
+        adaptive_alpha=0.5,
+    )
+    prod.motion.time_step_total = 4
+    prod.time_steps[:] = 3
+    prod._fail_latch[:] = True  # pylint: disable=protected-access
+    prod._fail_bin[:] = 1  # pylint: disable=protected-access
+
+    class _FakeSim:
+      mj_model = None
+      data = type(
+          "Data",
+          (),
+          {
+              "qpos": torch.zeros((1, 7), dtype=torch.float32),
+              "qvel": torch.zeros((1, 6), dtype=torch.float32),
+          },
+      )()
+
+    class _FakeEnv:
+      nworld = 1
+      device_layer = type(
+          "DL", (), {"sim": _FakeSim(), "forward": lambda self: None}
+      )()
+      task_layer = type(
+          "TL", (), {"get_component_by_name": lambda self, _: prod}
+      )()
+
+    resetter = tracking_reset.MotionResetter(
+        joint_names=(), soft_joint_pos_limits=torch.zeros((0, 2))
+    )
+    resetter._env = _FakeEnv()  # pylint: disable=protected-access
+    resetter._soft_limits = torch.zeros((0, 2))  # pylint: disable=protected-access
+    resetter._joint_q_adr = torch.empty(0, dtype=torch.long)  # pylint: disable=protected-access
+    resetter._joint_v_adr = torch.empty(0, dtype=torch.long)  # pylint: disable=protected-access
+    resetter._pose_ranges = torch.zeros((6, 2))  # pylint: disable=protected-access
+    resetter._vel_ranges = torch.zeros((6, 2))  # pylint: disable=protected-access
+
+    resetter.on_step()
+
+    self.assertFalse(bool(prod._fail_latch.item()))  # pylint: disable=protected-access
+    self.assertLess(int(prod.time_steps.item()), 4)
 
 
 if __name__ == "__main__":
