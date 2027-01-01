@@ -14,6 +14,8 @@
 
 """Tests for NumpyEnvWrapper."""
 
+from unittest import mock
+
 from absl.testing import absltest
 import dm_env
 from dm_env import specs
@@ -104,6 +106,62 @@ class NumpyEnvWrapperTest(absltest.TestCase):
     wrapped_env = numpy_env_wrapper.NumpyEnvWrapper(base_env)
     self.assertEqual(wrapped_env.action_spec(), base_env.action_spec())
     self.assertEqual(wrapped_env.timestep_spec(), base_env.timestep_spec())
+
+  def test_converts_tensor_step_type_to_numpy(self):
+    class TensorStepTypeEnv:
+
+      def reset_with_options(self, *, options=None):
+        del options
+        return dm_env.TimeStep(
+            step_type=torch.tensor([dm_env.StepType.FIRST], dtype=torch.uint8),
+            reward=None,
+            discount=None,
+            observation={"obs": torch.zeros((1,))},
+        )
+
+      def step(self, action):
+        del action
+        return dm_env.TimeStep(
+            step_type=torch.tensor([dm_env.StepType.LAST], dtype=torch.uint8),
+            reward=torch.tensor([1.0]),
+            discount=torch.tensor([0.0]),
+            observation={"obs": torch.ones((1,))},
+        )
+
+    wrapped_env = numpy_env_wrapper.NumpyEnvWrapper(TensorStepTypeEnv())
+
+    reset_ts = wrapped_env.reset_with_options(options={})
+    self.assertNotIsInstance(reset_ts.step_type, torch.Tensor)
+    self.assertIsInstance(reset_ts.step_type, np.ndarray)
+    self.assertTrue(reset_ts.first())
+
+    step_ts = wrapped_env.step(np.zeros((1,), dtype=np.float32))
+    self.assertNotIsInstance(step_ts.step_type, torch.Tensor)
+    self.assertIsInstance(step_ts.step_type, np.ndarray)
+    self.assertTrue(step_ts.last())
+
+  def test_step_uses_xpu_device_when_device_attribute_absent(self):
+    class XpuDeviceEnv:
+
+      xpu_device = "cpu"
+
+      def step(self, action):
+        self.last_action = action
+        return dm_env.transition(
+            reward=torch.tensor(0.0),
+            observation={"obs": torch.zeros((1,))},
+        )
+
+    base_env = XpuDeviceEnv()
+    wrapped_env = numpy_env_wrapper.NumpyEnvWrapper(base_env)
+
+    with mock.patch.object(
+        torch, "as_tensor", wraps=torch.as_tensor
+    ) as mock_as_tensor:
+      wrapped_env.step(np.array([1.0], dtype=np.float32))
+
+    mock_as_tensor.assert_called_once()
+    self.assertEqual(mock_as_tensor.call_args.kwargs.get("device"), "cpu")
 
 
 if __name__ == "__main__":
