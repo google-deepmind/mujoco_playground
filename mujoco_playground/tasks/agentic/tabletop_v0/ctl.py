@@ -442,16 +442,16 @@ def main(argv):
     )
   elif cmd == "move_until_contact":
     dz = _DZ.value if _DZ.value is not None else -0.06
-    speed = _SPEED.value if _SPEED.value is not None else 0.03
+    kw = _extra_kw()
+    kw.setdefault("speed", 0.03)
     out = bot.move_until_contact(
         dx=_DX.value,
         dy=_DY.value,
         dz=dz,
         forward=_FORWARD.value,
-        speed=speed,
         max_lag=_MAX_LAG.value,
         relief=_RELIEF.value,
-        **_extra_kw(),
+        **kw,
     )
   elif cmd == "plan":
     src = argv[2] if len(argv) > 2 else sys.stdin.read()
