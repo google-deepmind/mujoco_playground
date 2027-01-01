@@ -16,6 +16,8 @@
 
 from absl.testing import absltest
 import dm_env
+from dm_env import specs
+from gdm_robotics.interfaces import types as gdmr_types
 from mujoco_playground._src.wrapper import reward_wrapper
 import numpy as np
 
@@ -48,6 +50,26 @@ class FakeEnvWithDictReward:
         },
         discount=np.array([0.9]),
         observation={"obs": np.array([3.0, 4.0])},
+    )
+
+  def timestep_spec(self):
+    return gdmr_types.TimeStepSpec(
+        step_type=specs.BoundedArray(
+            shape=(), dtype=np.int32, minimum=0, maximum=2
+        ),
+        reward={
+            "reward": specs.Array(shape=(1,), dtype=np.float32),
+            "terms": {
+                "progress_score": specs.Array(shape=(1,), dtype=np.float32),
+                "weighted/progress_score": specs.Array(
+                    shape=(1,), dtype=np.float32
+                ),
+            },
+        },
+        discount=specs.BoundedArray(
+            shape=(1,), dtype=np.float32, minimum=0.0, maximum=1.0
+        ),
+        observation={"obs": specs.Array(shape=(2,), dtype=np.float32)},
     )
 
 
@@ -103,6 +125,14 @@ class RewardDictToFloatWrapperTest(absltest.TestCase):
     env = FakeEnvWithDictReward()
     wrapped = reward_wrapper.RewardDictToFloatWrapper(env)
     self.assertIs(wrapped.unwrapped, env)
+
+  def test_timestep_spec_unwraps_dict_reward(self):
+    env = FakeEnvWithDictReward()
+    wrapped = reward_wrapper.RewardDictToFloatWrapper(env)
+
+    ts_spec = wrapped.timestep_spec()
+    self.assertEqual(ts_spec.reward, specs.Array(shape=(1,), dtype=np.float32))
+    ts_spec.reward.validate(np.array([0.7], dtype=np.float32))
 
 
 if __name__ == "__main__":

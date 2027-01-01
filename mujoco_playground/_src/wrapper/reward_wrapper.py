@@ -14,6 +14,7 @@
 
 """Reward wrappers for MuJoCo Playground environments."""
 
+from collections.abc import Mapping
 from typing import Any
 
 import dm_env
@@ -36,6 +37,12 @@ class RewardDictToFloatWrapper(wrapper.Wrapper):
   def step(self, action: Any) -> dm_env.TimeStep:
     ts = self._env.step(action)
     return ts._replace(reward=_float_reward_from_timestep(ts))
+
+  def timestep_spec(self) -> Any:
+    spec = self._env.timestep_spec()
+    if isinstance(spec.reward, Mapping) and "reward" in spec.reward:
+      return spec._replace(reward=spec.reward["reward"])
+    return spec
 
 
 def _float_reward_from_timestep(timestep: Any) -> Any:
