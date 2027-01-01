@@ -129,6 +129,45 @@ class WriteGoalsTest(absltest.TestCase):
 
     self.assertEqual(self.bus.written["shoulder_pan"], _ZERO + _QUARTER_TURN)
 
+  def test_goals_wrap_across_the_encoder_boundary(self):
+    calibration = {n: dict(m) for n, m in _CALIBRATION.items()}
+    calibration["shoulder_pan"] = {
+        "id": 1,
+        "zero": 100,
+        "range_min": 3596,
+        "range_max": 700,
+    }
+    calibration["elbow_flex"] = {
+        "id": 3,
+        "zero": 3500,
+        "range_min": 2500,
+        "range_max": 500,
+    }
+
+    pan_goal = -196 * _RADIANS_PER_TICK
+    elbow_goal = 600 * _RADIANS_PER_TICK
+    goals = {n: 0.0 for n in constant.JOINTS}
+    goals["shoulder_pan"] = pan_goal
+    goals["elbow_flex"] = elbow_goal
+
+    device.write_goals(self.bus, calibration, goals)
+    assert self.bus.written is not None
+    self.assertEqual(self.bus.written["shoulder_pan"], 4000)
+    self.assertEqual(self.bus.written["elbow_flex"], 4)
+
+    self.bus.positions = self.bus.written
+    back = device.read_joints(self.bus, calibration)
+    np.testing.assert_allclose(back["shoulder_pan"], pan_goal, atol=1e-3)
+    np.testing.assert_allclose(back["elbow_flex"], elbow_goal, atol=1e-3)
+
+    # Clamping to wrapped limits produces wrapped raw ticks.
+    device.write_goals(
+        self.bus, calibration, {"shoulder_pan": -np.pi, "elbow_flex": np.pi}
+    )
+    assert self.bus.written is not None
+    self.assertEqual(self.bus.written["shoulder_pan"], 3596)
+    self.assertEqual(self.bus.written["elbow_flex"], 500)
+
 
 class SO101FollowerDeviceTest(absltest.TestCase):
 
