@@ -210,5 +210,31 @@ class NoCudaTest(absltest.TestCase):
     env.step(actions)
 
 
+class RunnerCfgIsolationTest(absltest.TestCase):
+
+  def test_get_returns_isolated_runner_cfg_copy(self) -> None:
+    baseline = env_registry.get("CartpoleBalance").runner_cfg
+    expected_nworld = baseline.nworld
+    expected_max_iterations = baseline.max_iterations
+    expected_hidden_dims = tuple(baseline.actor.hidden_dims)
+    expected_obs_groups = list(baseline.obs_groups["actor"])
+
+    first = env_registry.get("CartpoleBalance")
+    first.runner_cfg.nworld = 1
+    first.runner_cfg.max_iterations = 1
+    first.runner_cfg.actor.hidden_dims = [8]
+    first.runner_cfg.obs_groups["actor"].append("mutated")
+
+    second = env_registry.get("CartpoleBalance")
+    self.assertIs(first.env_builder, second.env_builder)
+    self.assertIs(first.env_cfg_fn, second.env_cfg_fn)
+    self.assertEqual(second.runner_cfg.nworld, expected_nworld)
+    self.assertEqual(second.runner_cfg.max_iterations, expected_max_iterations)
+    self.assertEqual(
+        tuple(second.runner_cfg.actor.hidden_dims), expected_hidden_dims
+    )
+    self.assertEqual(second.runner_cfg.obs_groups["actor"], expected_obs_groups)
+
+
 if __name__ == "__main__":
   absltest.main()
