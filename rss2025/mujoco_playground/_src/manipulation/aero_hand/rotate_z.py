@@ -346,8 +346,9 @@ def domain_randomize(model: mjx.Model, rng: jax.Array):
     ].set(cube_friction)
 
     # Fingertip friction: =U(0.5, 1.0).
+    rng, key = jax.random.split(rng)
     fingertip_friction = jax.random.uniform(key, (1,), minval=0.5, maxval=1.0)
-    geom_friction = model.geom_friction.at[fingertip_geom_ids, 0].set(
+    geom_friction = geom_friction.at[fingertip_geom_ids, 0].set(
         fingertip_friction
     )
 
@@ -391,7 +392,7 @@ def domain_randomize(model: mjx.Model, rng: jax.Array):
     dmass = jax.random.uniform(
         key, shape=(len(hand_body_ids),), minval=0.9, maxval=1.1
     )
-    body_mass = model.body_mass.at[hand_body_ids].set(
+    body_mass = body_mass.at[hand_body_ids].set(
         model.body_mass[hand_body_ids] * dmass
     )
 
