@@ -144,6 +144,9 @@ class OpenCVCamera:
     if self._capture is not None:
       self._capture.release()
       self._capture = None
+    with self.frame_lock:
+      self.latest_frame = None
+    self._first_frame_event.clear()
 
 
 class OpenCVCameraDevice(reaf_device.Device):

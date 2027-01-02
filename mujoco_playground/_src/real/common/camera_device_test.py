@@ -14,6 +14,7 @@
 
 """Tests for the shared OpenCV camera reader and REAF device."""
 
+import sys
 import threading
 import types
 from unittest import mock
@@ -190,6 +191,59 @@ class OpenCVCameraDeviceTest(absltest.TestCase):
     device.close()
 
     self.assertTrue(camera.disconnected)
+
+  def test_reconnect_does_not_return_stale_frame_on_timeout(self):
+    fake_cv2 = types.SimpleNamespace(
+        VideoCapture=mock.MagicMock(),
+        CAP_PROP_FRAME_WIDTH=3,
+        CAP_PROP_FRAME_HEIGHT=4,
+        CAP_PROP_FPS=5,
+        COLOR_GRAY2RGB=8,
+        COLOR_BGRA2RGB=9,
+        COLOR_BGR2RGB=10,
+        INTER_AREA=3,
+        cvtColor=lambda img, _code: img,
+        resize=lambda img, _size, interpolation=None: img,
+    )
+    first_cap = _FakeVideoCapture(np.full((4, 4, 3), 11, dtype=np.uint8))
+
+    class _StallingCapture(_FakeVideoCapture):
+
+      def __init__(self):
+        super().__init__(np.zeros((4, 4, 3), dtype=np.uint8))
+        self._stop = threading.Event()
+
+      def read(self):
+        self._stop.wait(timeout=0.5)
+        return False, None
+
+      def release(self):
+        self._stop.set()
+        super().release()
+
+    cam = camera_device.OpenCVCamera(
+        camera_device.OpenCVCameraConfig(
+            index_or_path=0, width=4, height=4, fps=30
+        )
+    )
+    with mock.patch.dict(sys.modules, {"cv2": fake_cv2}):
+      fake_cv2.VideoCapture.return_value = first_cap
+      cam.connect()
+      try:
+        frame = cam.async_read(timeout_ms=1000)
+        np.testing.assert_array_equal(frame[0, 0], [11, 11, 11])
+      finally:
+        cam.disconnect()
+
+      self.assertIsNone(cam.latest_frame)
+
+      fake_cv2.VideoCapture.return_value = _StallingCapture()
+      cam.connect()
+      try:
+        with self.assertRaises(TimeoutError):
+          cam.async_read(timeout_ms=50)
+      finally:
+        cam.disconnect()
 
 
 if __name__ == "__main__":
