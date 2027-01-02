@@ -14,6 +14,7 @@
 
 """Environment and config registries for RL."""
 
+import copy
 import dataclasses
 from typing import Any
 from typing import Callable
@@ -88,7 +89,8 @@ def get(env_id: str) -> RegistryEntry:
         f"Environment '{env_id}' not found in registry."
         f" Available: {list(_REGISTRY.keys())}"
     )
-  return _REGISTRY[env_id]
+  entry = _REGISTRY[env_id]
+  return dataclasses.replace(entry, runner_cfg=copy.deepcopy(entry.runner_cfg))
 
 
 # TODO(btaba): mark these environments specific to the RL package.
