@@ -310,6 +310,7 @@ def domain_randomize(model: mjx.Model, rng: jax.Array):
     rng, key1, key2 = jax.random.split(rng, 3)
     dmass = jax.random.uniform(key1, minval=0.8, maxval=1.2)
     cube_mass = model.body_mass[cube_body_id]
+    body_mass = model.body_mass.at[cube_body_id].set(cube_mass * dmass)
     body_inertia = model.body_inertia.at[cube_body_id].set(
         model.body_inertia[cube_body_id] * dmass
     )
@@ -345,7 +346,7 @@ def domain_randomize(model: mjx.Model, rng: jax.Array):
     dmass = jax.random.uniform(
         key, shape=(len(hand_body_ids),), minval=0.9, maxval=1.1
     )
-    body_mass = model.body_mass.at[hand_body_ids].set(
+    body_mass = body_mass.at[hand_body_ids].set(
         model.body_mass[hand_body_ids] * dmass
     )
 
